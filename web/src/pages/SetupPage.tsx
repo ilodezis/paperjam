@@ -6,9 +6,11 @@ import { ApiError, api, type User } from "../api";
 import { PaperStage, step } from "./LoginPage";
 import "./login.css";
 
-/** The first start of a new instance: the person who can read the server's log proves it with the
- *  setup code printed there, and becomes the administrator. Laid out like the sign-in it replaces. */
-export function SetupPage({ onUser }: { onUser: (user: User) => void }) {
+/** First-run setup and accepting an invitation share the account fields. */
+export function SetupPage({ onUser, invitation }: {
+  onUser: (user: User) => void;
+  invitation?: { token: string; admin: boolean };
+}) {
   const { t, i18n } = useTranslation();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -21,16 +23,18 @@ export function SetupPage({ onUser }: { onUser: (user: User) => void }) {
     setError(null);
     const form = new FormData(event.currentTarget);
     try {
-      const result = await api.setup({
-        code: String(form.get("code")),
+      const credentials = {
         username: String(form.get("username")),
         password: String(form.get("password")),
         locale: i18n.resolvedLanguage === "ru" ? "ru" : "en",
-      });
+      };
+      const result = invitation
+        ? await api.join({ ...credentials, token: invitation.token, display_name: String(form.get("display_name")) })
+        : await api.setup({ ...credentials, code: String(form.get("code")) });
       onUser(result.user);
     } catch (cause) {
       const code = cause instanceof ApiError ? cause.code : "network";
-      setError(t(`errors.${code}`, { defaultValue: t("errors.setup") }));
+      setError(t(`errors.${code}`, { defaultValue: t(invitation ? "errors.join" : "errors.setup") }));
     } finally {
       setPending(false);
     }
@@ -47,12 +51,12 @@ export function SetupPage({ onUser }: { onUser: (user: User) => void }) {
       <section className="auth-panel">
         <form className="auth-form" onSubmit={submit}>
           <div className="auth-head">
-            <p className="auth-eyebrow auth-rise" style={step(0)}>{t("setup.eyebrow")}</p>
-            <h1 className="auth-title auth-rise" style={step(1)}>{t("setup.title")}</h1>
-            <p className="auth-lede auth-rise" style={step(2)}>{t("setup.hint")}</p>
+            {!invitation && <p className="auth-eyebrow auth-rise" style={step(0)}>{t("setup.eyebrow")}</p>}
+            <h1 className="auth-title auth-rise" style={step(1)}>{t(invitation ? "invite.title" : "setup.title")}</h1>
+            <p className="auth-lede auth-rise" style={step(2)}>{t(invitation ? (invitation.admin ? "invite.adminIntro" : "invite.intro") : "setup.hint")}</p>
           </div>
           <div className="auth-fields">
-            <label className={`${fieldClass} auth-rise`} style={step(3)}>
+            {!invitation && <label className={`${fieldClass} auth-rise`} style={step(3)}>
               <span className="line-field-label">{t("setup.code")}</span>
               <input
                 name="code"
@@ -64,11 +68,15 @@ export function SetupPage({ onUser }: { onUser: (user: User) => void }) {
                 required
                 disabled={pending}
               />
-            </label>
+            </label>}
             <label className={`${fieldClass} auth-rise`} style={step(4)}>
               <span className="line-field-label">{t("login.username")}</span>
-              <input name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required disabled={pending} />
+              <input name="username" autoFocus={!!invitation} maxLength={64} autoComplete="username" autoCapitalize="none" spellCheck={false} required disabled={pending} />
             </label>
+            {invitation && <label className={`${fieldClass} auth-rise`} style={step(4)}>
+              <span className="line-field-label">{t("settings.displayName")}</span>
+              <input name="display_name" autoComplete="name" maxLength={100} disabled={pending} />
+            </label>}
             <div className={`${fieldClass} auth-rise`} style={step(5)}>
               <div className="line-field-head">
                 <label className="line-field-label" htmlFor={passwordId}>{t("login.password")}</label>
@@ -89,6 +97,7 @@ export function SetupPage({ onUser }: { onUser: (user: User) => void }) {
                 autoComplete="new-password"
                 autoCapitalize="none"
                 spellCheck={false}
+                placeholder={invitation ? t("invite.minimum") : undefined}
                 minLength={8}
                 required
                 disabled={pending}

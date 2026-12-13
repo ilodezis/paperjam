@@ -1,0 +1,10 @@
+.invite-hint { margin: 0; max-width: 62ch; font-size: var(--text-secondary); line-height: 1.5; color: var(--muted); }
+.invite-heading { margin: 24px 0 10px; font-size: var(--text-primary); font-weight: 550; }
+.invite-result { display: flex; align-items: center; flex-wrap: wrap; gap: 18px; margin: 0 0 22px; }
+.invite-result > div { display: grid; min-width: 0; flex: 1 1 280px; gap: 10px; }
+.invite-result > svg { width: 184px; height: 184px; background: white; border-radius: 8px; }
+.invite-result .settings-form-actions { justify-content: flex-start; flex-wrap: wrap; }
+.invite-result .invite-url { min-width: 0; font-size: var(--text-secondary); text-overflow: ellipsis; }
+@media (max-width: 540px) {
+  .invite-result { justify-content: center; }
+}

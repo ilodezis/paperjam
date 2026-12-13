@@ -310,7 +310,15 @@ impl LoginLimiter {
     /// Counts a passkey challenge; refuses past [`MAX_CHALLENGES`] per
     /// address, so one client cannot fill the shared ceremony store.
     pub fn allow_challenge(&self, ip: IpAddr) -> Result<(), ServiceError> {
-        let key = self.hasher.hash_one(("challenge", rate_key(ip)));
+        self.allow_start(ip, "challenge")
+    }
+
+    pub fn allow_invitation(&self, ip: IpAddr) -> Result<(), ServiceError> {
+        self.allow_start(ip, "invitation")
+    }
+
+    fn allow_start(&self, ip: IpAddr, kind: &str) -> Result<(), ServiceError> {
+        let key = self.hasher.hash_one((kind, rate_key(ip)));
         let now = Instant::now();
         self.with(|maps| {
             bound_windows(&mut maps.challenges, CHALLENGE_WINDOW, MAX_CHALLENGES);
@@ -326,7 +334,7 @@ impl LoginLimiter {
             if w.count >= MAX_CHALLENGES {
                 return Err(ServiceError::rate_limited(
                     "too_many_attempts",
-                    "too many passkey sign-ins started, try again in a few minutes",
+                    "too many requests, try again in a few minutes",
                 ));
             }
             w.count += 1;

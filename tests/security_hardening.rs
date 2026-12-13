@@ -248,7 +248,7 @@ async fn declared_only(url: &str, token: &str, length: usize) -> String {
 // --- 3. a token does not reach web-session powers ---------------------------------------
 
 #[tokio::test]
-async fn a_token_cannot_issue_tokens_or_create_users() {
+async fn a_token_cannot_issue_tokens_or_invite_users() {
     let (env, server) = start();
     let token = cli_token(&env, "agent");
     let http = Client::new();
@@ -265,19 +265,15 @@ async fn a_token_cannot_issue_tokens_or_create_users() {
     assert_eq!(error["code"], "session_required");
 
     let user = http
-        .post(server.url("/api/v1/users"))
+        .post(server.url("/api/v1/invitations"))
         .bearer_auth(&token)
-        .json(
-            &json!({"username": "mallory", "password": "correct horse battery", "is_admin": true}),
-        )
+        .json(&json!({"is_admin": true}))
         .send()
         .await
         .unwrap();
     assert_eq!(user.status(), StatusCode::FORBIDDEN);
-    assert_eq!(
-        login_status(&server, "mallory", "correct horse battery").await,
-        StatusCode::UNAUTHORIZED
-    );
+    let error: Value = user.json().await.unwrap();
+    assert_eq!(error["code"], "session_required");
 
     // The token still reads, and the owner's session does both.
     let stats = http
@@ -298,8 +294,8 @@ async fn a_token_cannot_issue_tokens_or_create_users() {
         .unwrap();
     assert_eq!(issued.status(), StatusCode::CREATED);
     let created = web
-        .post(server.url("/api/v1/users"))
-        .json(&json!({"username": "bob", "password": "correct horse battery"}))
+        .post(server.url("/api/v1/invitations"))
+        .json(&json!({"is_admin": false}))
         .send()
         .await
         .unwrap();

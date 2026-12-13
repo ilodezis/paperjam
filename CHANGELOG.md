@@ -6,6 +6,11 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Administrators now invite people with a one-time link or QR code in **Settings → Users**. Invitations expire after 24 hours and can be revoked or replaced. Each person chooses their own credentials and can set up a passkey immediately.
+- The web API replaces `POST /users` with `POST /invitations` and `POST /auth/join`. First-run setup and the server CLI are unchanged.
+
 ## [0.3.0] - 2026-11-24
 
 ### Added

@@ -79,12 +79,25 @@ export interface ManagedUser extends User {
   disabled_at: string | null;
 }
 
-export interface NewUser {
+export interface Invitation {
+  id: string;
+  is_admin: boolean;
+  created_at: string;
+  expires_at: string;
+}
+
+export interface IssuedInvitation {
+  invitation: Invitation;
+  token: string;
+  public_url: string | null;
+}
+
+export interface JoinAccount {
+  token: string;
   username: string;
   display_name?: string;
   password: string;
   locale: string;
-  is_admin: boolean;
 }
 
 /** An OAuth client the user connected, such as Claude. */
@@ -566,7 +579,12 @@ export const api = {
   purgeDocument: (id: string) => call<void>(`/documents/${id}`, { method: "DELETE" }),
   emptyTrash: () => call<{ purged: number }>("/trash", { method: "DELETE" }),
   users: () => call<ManagedUser[]>("/users"),
-  createUser: (input: NewUser) => call<ManagedUser>("/users", json(input)),
+  invitations: () => call<Invitation[]>("/invitations"),
+  invite: (is_admin: boolean) => call<IssuedInvitation>("/invitations", json({ is_admin })),
+  renewInvitation: (id: string) => call<IssuedInvitation>(`/invitations/${id}`, { method: "POST" }),
+  revokeInvitation: (id: string) => call<void>(`/invitations/${id}`, { method: "DELETE" }),
+  previewInvitation: (token: string) => call<{ is_admin: boolean; passkeys_available: boolean }>("/auth/invitation", json({ token })),
+  join: (input: JoinAccount) => call<{ user: User }>("/auth/join", json(input)),
   updateUser: (id: string, patch: { disabled?: boolean; is_admin?: boolean; display_name?: string; password?: string }) =>
     call<ManagedUser>(`/users/${id}`, json(patch, "PATCH")),
   deleteUser: (id: string) => call<void>(`/users/${id}`, { method: "DELETE" }),

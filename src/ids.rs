@@ -83,6 +83,7 @@ id_type!(
     TagId,
     TypeId,
     UserId,
+    InvitationId,
     TokenId,
     JobId,
     ClientId,

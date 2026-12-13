@@ -1,11 +1,24 @@
 import { http, HttpResponse } from "msw";
 
-import type { AdminLlmSettings, AdminSettingsPatch, AdminSettingsView, Connection, DocumentEvent, DocumentOrganization, DocumentPatch, DocumentView, EmailSettingsPatch, EmailSettingsView, ManagedUser, PasskeyView, SettingsSummary, Share, ShareTtl, TokenView } from "../api";
+import type { AdminLlmSettings, AdminSettingsPatch, AdminSettingsView, Connection, DocumentEvent, DocumentOrganization, DocumentPatch, DocumentView, EmailSettingsPatch, EmailSettingsView, IssuedInvitation, JoinAccount, ManagedUser, PasskeyView, SettingsSummary, Share, ShareTtl, TokenView } from "../api";
 import { attentionDocuments, documentTags, documentViews, expiringDocuments, hits, mockUser, taxonomy } from "./data";
 
 let signedIn = true;
 let uploadCounter = 0;
 const uploadPolls = new Map<string, number>();
+const invitations = new Map<string, IssuedInvitation>();
+function issue(is_admin: boolean) {
+  const id = crypto.randomUUID();
+  const invitation = { id, is_admin, created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 86400000).toISOString() };
+  const result = { invitation, token: crypto.randomUUID(), public_url: null };
+  invitations.set(id, result);
+  return HttpResponse.json(result, { status: 201 });
+}
+
+function invalidInvitation() {
+  return HttpResponse.json({ code: "invalid_invitation" }, { status: 422 });
+}
+
 const users: ManagedUser[] = [{ ...mockUser, person_id: "person-alex", created_at: "2026-01-01T00:00:00Z", disabled_at: null }];
 const passkeys: PasskeyView[] = [{ id: "passkey-phone", credential_id: "cGhvbmU", label: "Demo phone", created_at: "2026-02-03T09:00:00Z", last_used_at: "2026-02-14T07:45:00Z" }];
 let ceremonies = 0;
@@ -570,11 +583,30 @@ export const handlers = [
     return HttpResponse.json({ purged });
   }),
   http.get("/api/v1/users", () => HttpResponse.json(users)),
-  http.post("/api/v1/users", async ({ request }) => {
-    const body = await request.json() as { username: string; display_name?: string; locale: string; is_admin: boolean };
-    const user: ManagedUser = { id: `user-${crypto.randomUUID()}`, username: body.username, display_name: body.display_name ?? body.username, locale: body.locale, is_admin: body.is_admin, person_id: null, created_at: new Date().toISOString(), disabled_at: null };
+  http.get("/api/v1/invitations", () => HttpResponse.json(Array.from(invitations.values(), (entry) => entry.invitation))),
+  http.post("/api/v1/invitations", async ({ request }) => issue((await request.json() as { is_admin: boolean }).is_admin)),
+  http.post("/api/v1/invitations/:id", ({ params }) => {
+    const old = invitations.get(String(params.id));
+    if (!old) return invalidInvitation();
+    invitations.delete(old.invitation.id);
+    return issue(old.invitation.is_admin);
+  }),
+  http.delete("/api/v1/invitations/:id", ({ params }) => invitations.delete(String(params.id))
+    ? new HttpResponse(null, { status: 204 }) : invalidInvitation()),
+  http.post("/api/v1/auth/invitation", async ({ request }) => {
+    const { token } = await request.json() as { token: string };
+    const item = Array.from(invitations.values()).find((entry) => entry.token === token);
+    return item ? HttpResponse.json({ is_admin: item.invitation.is_admin, passkeys_available: true }) : invalidInvitation();
+  }),
+  http.post("/api/v1/auth/join", async ({ request }) => {
+    const body = await request.json() as JoinAccount;
+    const item = Array.from(invitations.values()).find((entry) => entry.token === body.token);
+    if (!item) return invalidInvitation();
+    invitations.delete(item.invitation.id);
+    const user: ManagedUser = { id: `user-${crypto.randomUUID()}`, username: body.username, display_name: body.display_name || body.username, locale: body.locale, is_admin: item.invitation.is_admin, person_id: null, created_at: new Date().toISOString(), disabled_at: null };
     users.push(user);
-    return HttpResponse.json(user, { status: 201 });
+    signedIn = true;
+    return HttpResponse.json({ user });
   }),
   http.patch("/api/v1/users/:id", async ({ params, request }) => {
     const user = users.find((item) => item.id === params.id);

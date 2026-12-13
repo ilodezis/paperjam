@@ -1,12 +1,16 @@
+import { useState } from "react";
 import { useIsRestoring } from "@tanstack/react-query";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { RouterProvider } from "@tanstack/react-router";
 
+import { InvitationPage } from "../pages/InvitationPage";
+import { signedIn } from "./session";
 import { CACHE_BUSTER, CACHE_MAX_AGE_MS, persister, shouldPersist } from "./persist";
 import { queryClient } from "./queryClient";
 import { router } from "./router";
 
-export function App() {
+export function App({ invitation }: { invitation?: string }) {
+  const [joining, setJoining] = useState(invitation !== undefined);
   return (
     <PersistQueryClientProvider
       client={queryClient}
@@ -17,7 +21,10 @@ export function App() {
         dehydrateOptions: { shouldDehydrateQuery: shouldPersist },
       }}
     >
-      <Routed />
+      {joining && invitation !== undefined ? <InvitationPage token={invitation} onUser={(user) => {
+        signedIn(user);
+        setJoining(false);
+      }} /> : <Routed />}
     </PersistQueryClientProvider>
   );
 }

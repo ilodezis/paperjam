@@ -149,13 +149,16 @@ describe("management mocks", () => {
   });
 
   it("creates users and reveals a new token secret only once", async () => {
-    const user = await fetch(`${window.location.origin}/api/v1/users`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username: "sam", display_name: "Sam Example", password: "correct horse", locale: "ru", is_admin: false }),
+    const issue = await fetch(`${window.location.origin}/api/v1/invitations`, {
+      method: "POST", body: JSON.stringify({ is_admin: false }),
     });
-    expect(user.status).toBe(201);
-    await expect(user.json()).resolves.toMatchObject({ username: "sam", display_name: "Sam Example", is_admin: false });
+    const { token } = await issue.json() as { token: string };
+    const join = () => fetch(`${window.location.origin}/api/v1/auth/join`, {
+      method: "POST",
+      body: JSON.stringify({ token, username: "sam", display_name: "Sam Example", password: "correct horse", locale: "ru" }),
+    });
+    await expect((await join()).json()).resolves.toMatchObject({ user: { username: "sam", display_name: "Sam Example", is_admin: false } });
+    expect((await join()).status).toBe(422);
 
     const created = await fetch(`${window.location.origin}/api/v1/tokens`, {
       method: "POST",

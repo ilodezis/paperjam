@@ -176,7 +176,7 @@ describe("API client", () => {
     await api.purgeDocument("doc-1");
     await api.emptyTrash();
     await api.users();
-    await api.createUser({ username: "sam", display_name: "Sam Example", password: "correct horse", locale: "ru", is_admin: false });
+    await api.invite(false);
     await api.tokens();
     await api.createToken("Laptop");
     await api.revokeToken("token-1");
@@ -186,7 +186,7 @@ describe("API client", () => {
     expect(fetchMock).toHaveBeenNthCalledWith(2, "/api/v1/documents/doc-1", expect.objectContaining({ method: "DELETE" }));
     expect(fetchMock).toHaveBeenNthCalledWith(3, "/api/v1/trash", expect.objectContaining({ method: "DELETE" }));
     expect(fetchMock).toHaveBeenNthCalledWith(4, "/api/v1/users", expect.objectContaining({ credentials: "same-origin" }));
-    expect(fetchMock).toHaveBeenNthCalledWith(5, "/api/v1/users", expect.objectContaining({ method: "POST", body: JSON.stringify({ username: "sam", display_name: "Sam Example", password: "correct horse", locale: "ru", is_admin: false }) }));
+    expect(fetchMock).toHaveBeenNthCalledWith(5, "/api/v1/invitations", expect.objectContaining({ method: "POST", body: JSON.stringify({ is_admin: false }) }));
     expect(fetchMock).toHaveBeenNthCalledWith(6, "/api/v1/tokens", expect.objectContaining({ credentials: "same-origin" }));
     expect(fetchMock).toHaveBeenNthCalledWith(7, "/api/v1/tokens", expect.objectContaining({ method: "POST", body: JSON.stringify({ name: "Laptop" }) }));
     expect(fetchMock).toHaveBeenNthCalledWith(8, "/api/v1/tokens/token-1", expect.objectContaining({ method: "DELETE" }));

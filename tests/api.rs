@@ -925,7 +925,12 @@ const ROUTES: &[(&str, &str)] = &[
     ("post", "/types"),
     ("patch", "/types/{id}"),
     ("get", "/users"),
-    ("post", "/users"),
+    ("get", "/invitations"),
+    ("post", "/invitations"),
+    ("post", "/invitations/{id}"),
+    ("delete", "/invitations/{id}"),
+    ("post", "/auth/invitation"),
+    ("post", "/auth/join"),
     ("patch", "/users/{id}"),
     ("delete", "/users/{id}"),
     ("get", "/calendar-feed"),
@@ -1303,21 +1308,214 @@ async fn delete_person_and_correspondent_via_api() {
     );
 }
 
+async fn issue_invitation(server: &Server, admin: &Client, is_admin: bool) -> Value {
+    let response = admin
+        .post(server.url("/api/v1/invitations"))
+        .json(&json!({"is_admin": is_admin}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::CREATED);
+    assert_eq!(response.headers()["cache-control"], "no-store");
+    response.json().await.unwrap()
+}
+
+#[tokio::test]
+async fn invitation_is_consumed_once_only_after_success() {
+    let (env, server) = start();
+    let admin = browser();
+    login(&server, &admin).await;
+    let issued = issue_invitation(&server, &admin, false).await;
+    let token = issued["token"].as_str().unwrap();
+    let listed: Value = admin
+        .get(server.url("/api/v1/invitations"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(listed, json!([issued["invitation"]]));
+    assert!(!listed.to_string().contains(token));
+    let users: Value = admin
+        .get(server.url("/api/v1/users"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(users.as_array().unwrap().len(), 1);
+    let guest = browser();
+    for _ in 0..2 {
+        let preview = guest
+            .post(server.url("/api/v1/auth/invitation"))
+            .json(&json!({"token":token}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(preview.status(), StatusCode::OK);
+    }
+    let join = server.url("/api/v1/auth/join");
+    let mut body = json!({"token":token, "username":"alice", "password":PASSWORD});
+    assert_eq!(
+        guest.post(&join).json(&body).send().await.unwrap().status(),
+        StatusCode::CONFLICT
+    );
+    body["username"] = json!("member");
+    let conflict = admin.post(&join).json(&body).send().await.unwrap();
+    assert_eq!(conflict.status(), StatusCode::CONFLICT);
+    assert_eq!(
+        conflict.json::<Value>().await.unwrap()["code"],
+        "already_signed_in"
+    );
+    body["is_admin"] = json!(true);
+    assert_eq!(
+        guest.post(&join).json(&body).send().await.unwrap().status(),
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    body.as_object_mut().unwrap().remove("is_admin");
+    let other = browser();
+    let mut second = body.clone();
+    second["username"] = json!("other");
+    let (a, b) = tokio::join!(
+        guest.post(&join).json(&body).send(),
+        other.post(&join).json(&second).send()
+    );
+    let (a, b) = (a.unwrap(), b.unwrap());
+    let (winner, loser, client) = if a.status().is_success() {
+        (a, b, guest)
+    } else {
+        (b, a, other)
+    };
+    assert_eq!(winner.status(), StatusCode::OK);
+    assert_eq!(loser.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let session: Value = client
+        .get(server.url("/api/v1/auth/session"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(session["user"]["is_admin"], false);
+    assert_eq!(
+        client
+            .post(server.url("/api/v1/invitations"))
+            .json(&json!({}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+    let db = paperjam::db::Db::open(&env.data_dir().join("paperjam.db"))
+        .await
+        .unwrap();
+    let events: Vec<String> =
+        sqlx::query_scalar("SELECT diff FROM events WHERE action LIKE 'invitation.%'")
+            .fetch_all(&db.read)
+            .await
+            .unwrap();
+    assert_eq!(events.len(), 2);
+    assert!(events.iter().all(|diff| !diff.contains(token)));
+}
+
+#[tokio::test]
+async fn demoting_an_inviter_invalidates_pending_links() {
+    let (_env, server) = start();
+    let admin = browser();
+    login(&server, &admin).await;
+    let issued = issue_invitation(&server, &admin, true).await;
+    let guest = browser();
+    let joined: Value = guest
+        .post(server.url("/api/v1/auth/join"))
+        .json(&json!({"token": issued["token"], "username": "inviter", "password": PASSWORD}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(joined["user"]["is_admin"], true);
+    let invitation = issue_invitation(&server, &guest, true).await;
+    let id = joined["user"]["id"].as_str().unwrap();
+    let demoted = admin
+        .patch(server.url(&format!("/api/v1/users/{id}")))
+        .json(&json!({"is_admin":false}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(demoted.status(), StatusCode::OK);
+    let preview = browser()
+        .post(server.url("/api/v1/auth/invitation"))
+        .json(&json!({"token":invitation["token"]}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(preview.status(), StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test]
+async fn renewed_revoked_and_expired_links_cannot_be_claimed() {
+    let (env, server) = start();
+    let admin = browser();
+    login(&server, &admin).await;
+    let first = issue_invitation(&server, &admin, true).await;
+    let path = |issued: &Value| {
+        server.url(&format!(
+            "/api/v1/invitations/{}",
+            issued["invitation"]["id"].as_str().unwrap()
+        ))
+    };
+    let renewed: Value = admin
+        .post(path(&first))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(renewed["invitation"]["is_admin"], true);
+    assert_ne!(first["token"], renewed["token"]);
+    assert_eq!(
+        admin.delete(path(&renewed)).send().await.unwrap().status(),
+        StatusCode::NO_CONTENT
+    );
+    let expired = issue_invitation(&server, &admin, false).await;
+    let db = paperjam::db::Db::open(&env.data_dir().join("paperjam.db"))
+        .await
+        .unwrap();
+    sqlx::query("UPDATE invitations SET expires_at = '2000-01-01T00:00:00.000Z'")
+        .execute(&db.write)
+        .await
+        .unwrap();
+    for invitation in [first, renewed, expired] {
+        let res = browser()
+            .post(server.url("/api/v1/auth/join"))
+            .json(&json!({"token":invitation["token"],"username":"another","password":PASSWORD}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    }
+}
+
 #[tokio::test]
 async fn admin_manages_users_and_users_change_own_password() {
     let (env, server) = start();
     let admin = browser();
     login(&server, &admin).await;
 
-    // Create a member account.
-    let created: Value = admin
-        .post(server.url("/api/v1/users"))
+    let invitation = issue_invitation(&server, &admin, false).await;
+    let created: Value = browser()
+        .post(server.url("/api/v1/auth/join"))
         .json(&json!({
             "username": "bob",
             "display_name": "Bob",
             "password": "initial password 1",
             "locale": "en",
-            "is_admin": false
+            "token": invitation["token"]
         }))
         .send()
         .await
@@ -1325,7 +1523,7 @@ async fn admin_manages_users_and_users_change_own_password() {
         .json()
         .await
         .unwrap();
-    let bob_id = created["id"].as_str().unwrap().to_string();
+    let bob_id = created["user"]["id"].as_str().unwrap().to_string();
 
     // Bob signs in on two sessions.
     let bob_one = browser();

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, Check, ChevronRight, Copy, Cpu, FileStack, Inbox, KeyRound, Lock, Monitor, Moon, Pencil, Plug, Plus, RotateCcw, Sun, Trash2, Unplug, UserPlus, UserRound, Users } from "lucide-react";
+import { Ban, Check, ChevronRight, Copy, Cpu, FileStack, Inbox, KeyRound, Lock, Monitor, Moon, Pencil, Plug, Plus, RotateCcw, Sun, Trash2, Unplug, UserRound, Users } from "lucide-react";
 import { memo, useCallback, useEffect, useRef, useState, type ComponentType, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -9,6 +9,7 @@ import { CalendarFeedSection } from "../components/CalendarFeedSection";
 import { EmailIntakeSection } from "../components/EmailIntakeSection";
 import { InboxSettingsSection } from "../components/InboxSettingsSection";
 import { LlmSettingsSection } from "../components/LlmSettingsSection";
+import { Invitations } from "../components/Invitations";
 import { PasskeysSection } from "../components/PasskeysSection";
 import { useConfirm } from "../components/controls/ConfirmDialog";
 import { SegmentedControl } from "../components/controls/SegmentedControl";
@@ -374,32 +375,20 @@ const ConnectionsSettings = memo(function ConnectionsSettings({ admin, confirm, 
 });
 
 const UsersSection = memo(function UsersSection({ confirm, onError }: { confirm: Confirm; onError: ReportError }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const { data: users } = useQuery(usersQuery);
   const { data: session } = useQuery(sessionQuery);
   const currentUserId = session?.user?.id;
-  const language = i18n.resolvedLanguage ?? "en";
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [username, setUsername] = useState("");
-  const [displayName, setDisplayName] = useState("");
-  const [password, setPassword] = useState("");
-  const [admin, setAdmin] = useState(false);
   const [resetTarget, setResetTarget] = useState<ManagedUser | null>(null);
   const [resetPasswordValue, setResetPasswordValue] = useState("");
   const [editTarget, setEditTarget] = useState<ManagedUser | null>(null);
   const [editDisplayName, setEditDisplayName] = useState("");
   const [editAdmin, setEditAdmin] = useState(false);
-  const opener = useRef<HTMLButtonElement>(null);
-  useRestoreFocus(open, opener);
-
   function close() {
     setOpen(false);
-    setUsername("");
-    setDisplayName("");
-    setPassword("");
-    setAdmin(false);
   }
 
   function closeReset() {
@@ -426,23 +415,6 @@ const UsersSection = memo(function UsersSection({ confirm, onError }: { confirm:
     closeEdit();
     setResetTarget(user);
     setResetPasswordValue("");
-  }
-
-  async function createUser(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    onError(null);
-    try {
-      await api.createUser({ username, display_name: displayName || undefined, password, locale: language, is_admin: admin });
-      await queryClient.invalidateQueries({ queryKey: ["users"] });
-      await queryClient.invalidateQueries({ queryKey: ["stats"] });
-      close();
-      toast(t("settings.userCreatedToast"), { icon: "check" });
-    } catch (cause) {
-      onError(errorCode(cause));
-    } finally {
-      setBusy(false);
-    }
   }
 
   async function toggleDisabled(user: ManagedUser) {
@@ -529,26 +501,7 @@ const UsersSection = memo(function UsersSection({ confirm, onError }: { confirm:
 
   return (
     <section className="settings-section" aria-labelledby="settings-users">
-      <div className="settings-section-heading">
-        <div><h2 id="settings-users" className="settings-pane-title">{t("settings.users")}</h2><p>{t("settings.navHint.users")}</p></div>
-        {open ? null : <button ref={opener} type="button" className="button button--secondary" aria-expanded="false" aria-controls="settings-user-form" onClick={() => { closeReset(); closeEdit(); setOpen(true); }}><UserPlus aria-hidden="true" />{t("settings.addUser")}</button>}
-      </div>
-      {open ? (
-        <form id="settings-user-form" className="settings-create-form" onSubmit={createUser}>
-          <div className="settings-form-grid">
-            <label className="field-label"><span>{t("settings.username")}</span><input required autoFocus pattern="[a-z0-9_-]+" autoComplete="off" value={username} onChange={(event) => setUsername(event.target.value)} aria-label={t("settings.newUsername")} /></label>
-            <label className="field-label"><span>{t("settings.displayName")}</span><input value={displayName} onChange={(event) => setDisplayName(event.target.value)} aria-label={t("settings.newDisplayName")} /></label>
-            <label className="field-label"><span>{t("settings.password")}</span><input required minLength={8} type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} aria-label={t("settings.newPassword")} /></label>
-          </div>
-          <div className="settings-form-footer">
-            <label className="required-control"><input type="checkbox" checked={admin} onChange={(event) => setAdmin(event.target.checked)} /><span>{t("settings.makeAdmin")}</span></label>
-            <div className="settings-form-actions">
-              <button type="button" className="button button--secondary" onClick={close}>{t("common.cancel")}</button>
-              <button type="submit" className="button button--primary" disabled={busy}><Plus aria-hidden="true" />{t("settings.createUser")}</button>
-            </div>
-          </div>
-        </form>
-      ) : null}
+      <Invitations open={open} onOpen={() => { closeReset(); closeEdit(); setOpen(true); }} onClose={close} onError={onError} />
       {editTarget ? (
         <form id="settings-edit-user-form" className="settings-create-form settings-inline-panel" onSubmit={submitEditUser}>
           <div className="settings-form-grid">

@@ -41,7 +41,12 @@ const EXCEPTIONS: &[(&str, &str)] = &[
     ("DELETE", "/correspondents/{id}"),
     // Administration is for people in the web UI.
     ("GET", "/users"),
-    ("POST", "/users"),
+    ("GET", "/invitations"),
+    ("POST", "/invitations"),
+    ("POST", "/invitations/{id}"),
+    ("DELETE", "/invitations/{id}"),
+    ("POST", "/auth/invitation"),
+    ("POST", "/auth/join"),
     ("PATCH", "/users/{id}"),
     ("DELETE", "/users/{id}"),
     ("GET", "/calendar-feed"),

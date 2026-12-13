@@ -1,5 +1,7 @@
 //! Accounts, passwords and web sessions.
 
+pub mod invitations;
+
 use std::sync::OnceLock;
 
 use argon2::password_hash::phc::PasswordHash;
@@ -143,17 +145,23 @@ async fn validate_and_hash_password(password: &SecretString) -> Result<String> {
 /// Creates an account. Only a web session or the CLI may: an administrator's
 /// token must not be able to mint a password and sign in as a new administrator.
 pub async fn create_user(ctx: &Ctx<'_>, new: NewUser) -> Result<User> {
-    insert_user(ctx, new, false).await
+    insert_user(ctx, new, Creation::Direct).await
 }
 
 /// Creates the first account of an instance, and only if there is none yet:
 /// the check and the insert are one statement, so two requests racing for it
 /// cannot both succeed.
 pub async fn create_first_user(ctx: &Ctx<'_>, new: NewUser) -> Result<User> {
-    insert_user(ctx, new, true).await
+    insert_user(ctx, new, Creation::First).await
 }
 
-async fn insert_user(ctx: &Ctx<'_>, new: NewUser, only_if_empty: bool) -> Result<User> {
+enum Creation<'a> {
+    Direct,
+    First,
+    Invitation(&'a str),
+}
+
+async fn insert_user(ctx: &Ctx<'_>, mut new: NewUser, creation: Creation<'_>) -> Result<User> {
     ctx.actor.require_session_or_cli()?;
     let username = new.username.trim().to_string();
     validate_username(&username)?;
@@ -172,7 +180,14 @@ async fn insert_user(ctx: &Ctx<'_>, new: NewUser, only_if_empty: bool) -> Result
     let id = UserId::new();
     let created_at = time::now_ts();
     let mut tx = ctx.app.db.write.begin().await?;
-    let sql = if only_if_empty {
+    let invitation = if let Creation::Invitation(token_hash) = creation {
+        let (invitation_id, issuer, is_admin) = invitations::consume(&mut tx, token_hash).await?;
+        new.is_admin = is_admin;
+        Some((invitation_id, issuer))
+    } else {
+        None
+    };
+    let sql = if matches!(creation, Creation::First) {
         "INSERT INTO users (id, username, display_name, password_hash, locale, is_admin, created_at) \
          SELECT ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM users)"
     } else {
@@ -201,6 +216,16 @@ async fn insert_user(ctx: &Ctx<'_>, new: NewUser, only_if_empty: bool) -> Result
             "already_set_up",
             "this instance already has a user",
         ));
+    }
+    if let Some((invitation_id, issuer)) = invitation {
+        events::record(
+            &mut tx,
+            &crate::service::Actor::user(id, crate::service::Via::Web),
+            "invitation.accept",
+            None,
+            json!({"id": invitation_id, "created_by": issuer}),
+        )
+        .await?;
     }
     events::record(
         &mut tx,
@@ -370,6 +395,10 @@ pub async fn update_user(ctx: &Ctx<'_>, id: UserId, patch: UserPatch) -> Result<
     let current = fetch_user_tx(&mut tx, id).await?;
     if patch.disabled == Some(true) || patch.is_admin == Some(false) {
         assert_not_last_active_admin(&mut tx, &current).await?;
+        sqlx::query("DELETE FROM invitations WHERE created_by = ?")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
     }
 
     if let Some(disabled) = patch.disabled {

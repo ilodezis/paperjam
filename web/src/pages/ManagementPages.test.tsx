@@ -398,24 +398,27 @@ describe("SettingsPage", () => {
     });
   });
 
-  it("keeps the user form closed until its button is pressed, then creates a user", async () => {
+  it("issues a link and QR without credentials, then manages the joined user", async () => {
     await render(<SettingsPage />, () => expect(tab("Users")).not.toBeNull());
     await click(tab("Users"));
     await eventually(() => expect(panel("users").textContent).toContain("Demo user"));
-    expect(byLabel("New username")).toBeNull();
-
-    await click(button("Add a user"));
-    expect(document.activeElement).toBe(byLabel("New username"));
-    await change(byLabel("New username")!, "sam");
-    await change(byLabel("New display name")!, "Sam Example");
-    await change(byLabel("New password")!, "correct horse");
-    await click(button("Create user"));
-
-    await eventually(() => expect(container?.textContent).toContain("Sam Example"));
+    await click(button("Invite someone"));
+    expect(panel("users").querySelector("input[type=password]")).toBeNull();
+    await click(button("Create link"));
+    await eventually(() => expect(byLabel("Invitation link")).not.toBeNull());
+    const link = byLabel<HTMLInputElement>("Invitation link")!.value;
+    expect(link).toContain("/#invite=");
+    expect(panel("users").querySelector(".invite-result svg title")?.textContent).toContain("Scan");
+    expect(await api.users()).toHaveLength(1);
+    await click(button("Done"));
+    expect(byLabel("Invitation link")).toBeNull();
+    const token = link.split("#invite=")[1];
+    await api.join({ token, username: "sam", display_name: "Sam Example", password: "correct horse", locale: "en" });
+    await act(async () => { root?.unmount(); });
+    container?.remove();
+    window.sessionStorage.setItem("paperjam:settings-section", "users");
+    await render(<SettingsPage />, () => expect(panel("users").textContent).toContain("Sam Example"));
     expect((await api.users()).find((user) => user.username === "sam")).toMatchObject({ locale: "en", is_admin: false });
-    // The form closes after a successful create and the button is back.
-    expect(byLabel("New username")).toBeNull();
-    expect(button("Add a user")).not.toBeNull();
 
     // Admin can disable, re-enable, reset password, and delete the created user, while self has no destructive buttons.
     expect(byLabel("Delete Demo user")).toBeNull();
@@ -437,17 +440,14 @@ describe("SettingsPage", () => {
   });
 
   it("edits another user's display name and administrator privileges inline", async () => {
+    const { token } = await api.invite(false);
+    await api.join({ token, username: "pat", display_name: "Pat Sample", password: "correct horse", locale: "en" });
     await render(<SettingsPage />, () => expect(tab("Users")).not.toBeNull());
     await click(tab("Users"));
     await eventually(() => expect(panel("users").textContent).toContain("Demo user"));
     expect(byLabel("Edit Demo user")).toBeNull();
 
-    await click(button("Add a user"));
-    await change(byLabel("New username")!, "pat");
-    await change(byLabel("New display name")!, "Pat Sample");
-    await change(byLabel("New password")!, "correct horse");
-    await click(button("Create user"));
-    await eventually(() => expect(panel("users").textContent).toContain("Pat Sample"));
+
 
     await click(byLabel("Edit Pat Sample")!);
     const form = panel("users").querySelector("#settings-edit-user-form");
@@ -499,17 +499,34 @@ describe("SettingsPage", () => {
     expect(byLabel("Current password")).toBeNull();
   });
 
+  it("renews and revokes pending invitations without changing the role", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    window.sessionStorage.setItem("paperjam:settings-section", "users");
+    await render(<SettingsPage />, () => expect(button("Invite someone")).toBeDefined());
+    await click(button("Invite someone"));
+    await click(panel("users").querySelector("input[name=admin]")!);
+    await click(button("Create link"));
+    const value = () => byLabel<HTMLInputElement>("Invitation link")?.value;
+    await eventually(() => expect(value()).toContain("#invite="));
+    const first = value()!;
+    await click(button("Replace link"));
+    await eventually(() => expect(value()).not.toBe(first));
+    expect((await api.invitations())[0].is_admin).toBe(true);
+    await expect(api.previewInvitation(first.split("#invite=")[1])).rejects.toMatchObject({ code: "invalid_invitation" });
+    await click(button("Revoke"));
+    await eventually(() => expect(value()).toBeUndefined());
+    expect(await api.invitations()).toHaveLength(0);
+  });
+
   it("cancels the user form without creating anyone and returns focus to its button", async () => {
     await render(<SettingsPage />, () => expect(tab("Users")).not.toBeNull());
     await click(tab("Users"));
     await eventually(() => expect(panel("users").textContent).toContain("Demo user"));
-    await click(button("Add a user"));
-    await change(byLabel("New username")!, "draft");
+    await click(button("Invite someone"));
     await click(Array.from(panel("users").querySelectorAll("#settings-user-form button")).find((element) => element.textContent === "Cancel")!);
 
-    expect(byLabel("New username")).toBeNull();
-    expect(document.activeElement).toBe(button("Add a user"));
-    expect((await api.users()).some((user) => user.username === "draft")).toBe(false);
+    expect(await api.invitations()).toHaveLength(0);
+    await eventually(() => expect(document.activeElement).toBe(button("Invite someone")));
   });
 
   it("reveals a new token once and revokes it", async () => {

@@ -84,6 +84,14 @@ Enter the setup code from the log and pick a username and password. That is
 your administrator account; there are no default credentials. Prefer the
 command line? `docker compose exec paperjam paperjam user add --admin alice`.
 
+To invite someone, open **Settings → Users → Invite someone**. Choose whether
+they need administrator access, then send the link privately or let them scan
+the QR code. The link works once and expires after 24 hours. Anyone with it
+can join and edit every document. You can revoke or replace it in Settings.
+
+The person joining chooses their username, display name and password. If
+passkeys are available, they can add one before opening the archive.
+
 Two more settings most installs want, in the same `.env`:
 
 - `PAPERJAM_OCR_LANGS=eng+deu`: the languages of your documents. The image

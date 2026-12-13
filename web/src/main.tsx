@@ -10,6 +10,10 @@ import "./fonts";
 import "./styles.css";
 
 async function start() {
+  // Fragments never reach HTTP logs. Drop the secret before the router starts.
+  const invitation = window.location.hash.startsWith("#invite=") ? window.location.hash.slice(8) : undefined;
+  if (invitation !== undefined) window.history.replaceState(null, "", "/");
+
   if (import.meta.env.DEV && import.meta.env.VITE_API_MODE !== "live") {
     const { worker } = await import("./mocks/browser");
     await worker.start({ serviceWorker: { url: "/mockServiceWorker.js" } });
@@ -25,7 +29,7 @@ async function start() {
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       <I18nextProvider i18n={i18n}>
-        <App />
+        <App invitation={invitation} />
       </I18nextProvider>
     </StrictMode>,
   );

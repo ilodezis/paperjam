@@ -4,6 +4,7 @@ pub mod calendar_feed;
 pub mod connections;
 pub mod documents;
 pub mod email;
+pub mod invitations;
 pub mod links;
 pub mod passkeys;
 pub mod search;
@@ -125,7 +126,14 @@ pub fn router(upload_limit: usize) -> OpenApiRouter<HttpState> {
         .routes(routes!(taxonomy::rename_tag, taxonomy::delete_tag))
         .routes(routes!(taxonomy::create_type))
         .routes(routes!(taxonomy::update_type))
-        .routes(routes!(users::list, users::create))
+        .routes(routes!(users::list))
+        .routes(routes!(invitations::pending, invitations::invite))
+        .routes(routes!(
+            invitations::revoke_invitation,
+            invitations::renew_invitation
+        ))
+        .routes(routes!(invitations::preview_invitation))
+        .routes(routes!(invitations::accept_invitation))
         .routes(routes!(users::update, users::delete))
         .routes(routes!(tokens::list, tokens::create))
         .routes(routes!(tokens::revoke))
