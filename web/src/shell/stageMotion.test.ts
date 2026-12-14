@@ -228,7 +228,7 @@ describe("stage motions and DOM order", () => {
       expect(style?.height).toBe("140px");
       expect(style?.left).toBe("10px");
       expect(style?.top).toBe("40px");
-      expect(style?.transformOrigin).toBe("0 0");
+      expect(style?.transformOrigin).toMatch(/^0(px)? 0(px)?$/);
     });
 
     it("stays crisp with no startup delay and every animation within 280 ms", async () => {
