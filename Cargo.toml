@@ -67,7 +67,7 @@ mimalloc = "0.1.52"
 libmimalloc-sys = { version = "0.1.49", features = ["extended"] }
 # Passkeys (pure Rust crypto). `conditional-ui` enables discoverable,
 # username-less sign-in.
-webauthn-rs = { version = "0.6.2", features = ["conditional-ui"] }
+webauthn-rs = { version = "0.6.3", features = ["conditional-ui"] }
 mail-parser = { version = "1.0.1", features = ["full_encoding"] }
 
 [build-dependencies]
@@ -103,8 +103,8 @@ reqwest = { version = "0.13.5", default-features = false, features = ["multipart
 tempfile = "3.27.0"
 # Paused time in tests (idle timers advance without real waiting).
 tokio = { version = "1.54.1", features = ["test-util"] }
-webauthn-authenticator-rs = { version = "0.6.2", features = ["softpasskey"] }
-webauthn-rs-proto = "0.6.2"
+webauthn-authenticator-rs = { version = "0.6.3", features = ["softpasskey"] }
+webauthn-rs-proto = "0.6.3"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # `prctl(PR_SET_THP_DISABLE)` at start-up.
