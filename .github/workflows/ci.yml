@@ -48,7 +48,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     # The OS of the container image, so Tesseract and libheif match what ships.
-    container: rust:1.99-trixie
+    container: rust:1.99-trixie@sha256:8a4e90c7946b74626488b1446f712c0fe0ed1a596cbd3d871684bc9c5433ae07
     env:
       # Dozens of test binaries with full debuginfo crash the linker (bus error)
       # on a runner's disk and memory.
