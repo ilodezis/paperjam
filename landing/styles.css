@@ -1109,3 +1109,7 @@ h1, h2 {
 .sub-cta strong { color: var(--on-cabinet); }
 
 .foot nav { flex-wrap: wrap; }
+
+/* ---------- 404 ---------- */
+.missing { min-height: 100svh; display: grid; align-content: center; gap: 1.5rem; }
+.missing p { color: var(--on-cabinet-soft); max-width: 36ch; margin: 0; }
