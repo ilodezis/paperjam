@@ -1,0 +1,24 @@
+# paperjam
+
+> Self-hosted document archive for passports, contracts and policies, built as one Rust binary with SQLite, local Tesseract OCR in 12 languages, ICAO 9303 MRZ parsing, checksum validation, and a native MCP server. Open source (AGPL-3.0-or-later), no telemetry.
+
+## Site pages
+
+- [Home](https://paperjam.ilodezis.com/): Overview, interactive catalog cards, 41-second product tour, MCP tool summary, scan pipeline, privacy model, and Docker install commands.
+- [Compare with Paperless-ngx, Papra and Readur](https://paperjam.ilodezis.com/compare/paperless-ngx/): Side-by-side comparison table, when to pick Paperless-ngx vs paperjam, and how to import a Paperless-ngx export.
+- [MCP server reference](https://paperjam.ilodezis.com/mcp/): OAuth 2.1 (Claude.ai), bearer tokens (Claude Code), stdio proxy, all 17 tools, search filter syntax, and safety rules.
+- [Identifier validators](https://paperjam.ilodezis.com/validators/): ICAO 9303 MRZ, IBAN MOD 97-10, and national ID checksums across 10 countries.
+
+## Repository documentation
+
+- [GitHub repository](https://github.com/ilodezis/paperjam): Source code, releases, and full README.
+- [Configuration](https://github.com/ilodezis/paperjam/blob/main/docs/configuration.md): Environment variables, reverse proxy setup, backups, zip export, Paperless-ngx importer, and calendar feed.
+- [Architecture](https://github.com/ilodezis/paperjam/blob/main/docs/architecture.md): Document processing pipeline and storage layout.
+- [Email intake](https://github.com/ilodezis/paperjam/blob/main/docs/email-intake.md): Inbound email webhook configuration.
+- [iOS Shortcut](https://github.com/ilodezis/paperjam/blob/main/docs/ios-shortcut.md): Uploading scans directly from iPhone.
+- [Glama MCP listing](https://glama.ai/mcp/servers/ilodezis/paperjam): Directory listing and MCP metadata.
+
+## Optional
+
+- [Changelog](https://github.com/ilodezis/paperjam/blob/main/CHANGELOG.md): Release history.
+- [Security policy](https://github.com/ilodezis/paperjam/blob/main/SECURITY.md): Vulnerability reporting.

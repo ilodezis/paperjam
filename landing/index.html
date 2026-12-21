@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#315e4c">
   <meta name="color-scheme" content="light">
-  <meta name="description" content="paperjam files your passports, contracts and policies on your own server, reads every field, and lets any MCP client search them. Self-hosted, open source, one small binary.">
+  <meta name="description" content="Self-hosted document archive in one Rust binary: local OCR, passport MRZ parsing, checksum validation, and a built-in MCP server for AI agents. AGPL-3.0.">
   <link rel="canonical" href="https://paperjam.ilodezis.com/">
   <meta property="og:site_name" content="paperjam">
   <meta property="og:title" content="paperjam: your agent gets a library card">
@@ -22,21 +22,58 @@
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
-    "@type": "SoftwareApplication",
-    "name": "paperjam",
-    "description": "A self-hosted archive for passports, contracts and policies that reads every field locally and has an MCP server built in, so AI agents can search and file documents.",
-    "url": "https://paperjam.ilodezis.com/",
-    "image": "https://paperjam.ilodezis.com/assets/og-image.png",
-    "applicationCategory": "BusinessApplication",
-    "operatingSystem": "Linux, Docker",
-    "license": "https://www.gnu.org/licenses/agpl-3.0.html",
-    "isAccessibleForFree": true,
-    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
-    "codeRepository": "https://github.com/ilodezis/paperjam",
-    "sameAs": ["https://github.com/ilodezis/paperjam"]
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://paperjam.ilodezis.com/#website",
+        "url": "https://paperjam.ilodezis.com/",
+        "name": "paperjam",
+        "inLanguage": "en"
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://paperjam.ilodezis.com/#software",
+        "name": "paperjam",
+        "alternateName": "ilodezis/paperjam",
+        "description": "Self-hosted document archive for passports, contracts and policies with local OCR, MRZ parsing, checksum validation, and a built-in MCP server.",
+        "url": "https://paperjam.ilodezis.com/",
+        "image": "https://paperjam.ilodezis.com/assets/og-image.png",
+        "applicationCategory": "BusinessApplication",
+        "applicationSubCategory": "Document Management System",
+        "operatingSystem": "Linux, Docker",
+        "softwareVersion": "0.3.0",
+        "license": "https://www.gnu.org/licenses/agpl-3.0.html",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "codeRepository": "https://github.com/ilodezis/paperjam",
+        "downloadUrl": "https://github.com/ilodezis/paperjam/releases",
+        "sameAs": [
+          "https://github.com/ilodezis/paperjam",
+          "https://glama.ai/mcp/servers/ilodezis/paperjam"
+        ],
+        "featureList": [
+          "Native MCP server over HTTP (OAuth 2.1 or bearer token) and stdio proxy",
+          "Local PDF text extraction, Tesseract OCR in 12 languages, and ICAO 9303 MRZ parsing",
+          "22 built-in typed document types with checksum validation for MRZ, IBAN, and national IDs from 10 countries",
+          "Single binary built with Rust, SQLite, and embedded full-text search (no Redis or PostgreSQL)",
+          "Optional LLM enrichment via OpenRouter or any OpenAI-compatible endpoint with per-document local-only opt-out",
+          "One-command backup, open zip export, Paperless-ngx importer, and private expiry calendar feed"
+        ]
+      },
+      {
+        "@type": "VideoObject",
+        "@id": "https://paperjam.ilodezis.com/#tour-video",
+        "name": "paperjam product tour",
+        "description": "41-second product tour showing paperjam filing synthetic household documents, checking passport MRZ check digits, and answering questions over MCP.",
+        "thumbnailUrl": "https://paperjam.ilodezis.com/assets/reel-poster.webp",
+        "contentUrl": "https://media.ilodezis.com/paperjam/reel-v4.1-1080.h264.mp4",
+        "duration": "PT41S",
+        "uploadDate": "2026-11-13T20:48:05Z"
+      }
+    ]
   }
   </script>
-  <title>paperjam: your agent gets a library card</title>
+  <title>paperjam — Self-Hosted Document Archive with MCP Server</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="preload" href="assets/archivo-wdth.woff2" as="font" type="font/woff2" crossorigin>
@@ -142,6 +179,7 @@
           <source src="https://media.ilodezis.com/paperjam/reel-v4.1-1080.av1.mp4" type='video/mp4; codecs="av01.0.09M.10, mp4a.40.2"'>
           <source src="https://media.ilodezis.com/paperjam/reel-v4.1-1080.hevc.mp4" type='video/mp4; codecs="hvc1.1.6.L123.B0, mp4a.40.2"'>
           <source src="https://media.ilodezis.com/paperjam/reel-v4.1-1080.h264.mp4" type='video/mp4; codecs="avc1.640032, mp4a.40.2"'>
+          <track kind="captions" src="assets/tour.vtt" srclang="en" label="English">
           <a href="https://media.ilodezis.com/paperjam/reel-v4.1-1080.h264.mp4">Download the 41-second tour (MP4)</a>
         </video>
         <button class="reel-play" type="button" hidden>
@@ -172,7 +210,7 @@
             </tbody>
           </table>
         </div>
-        <p class="connect">Claude.ai connects with OAuth: you sign in and approve it on your own paperjam. Claude Code and other clients take a URL and a token. <a href="https://github.com/ilodezis/paperjam#connect-an-agent" rel="noopener">Connecting an agent</a></p>
+        <p class="connect">Claude.ai connects with OAuth: you sign in and approve it on your own paperjam. Claude Code and other clients take a URL and a token. <a href="/mcp/">All 17 MCP tools and setup</a></p>
       </div>
     </section>
 
@@ -190,7 +228,7 @@
           <li><b>Checked.</b> MRZ check digits, IBANs and national ID numbers from ten countries are verified. A failed check flags the card instead of quietly storing a wrong&nbsp;number.</li>
           <li><b>Shelved.</b> Searchable by every word and every field, from the web app or by your agent.</li>
         </ol>
-        <p class="binary">All of it is one small binary: Rust, SQLite and an embedded search index. No Redis, no Postgres, no extra containers. Without an LLM key, everything but step&nbsp;3 still&nbsp;runs.</p>
+        <p class="binary">All of it is one small binary: Rust, SQLite and an embedded search index. No Redis, no Postgres, no extra containers. Without an LLM key, everything but step&nbsp;3 still&nbsp;runs. <a href="/validators/">Covered checksums and MRZ rules</a></p>
       </div>
     </section>
 
@@ -203,7 +241,7 @@
           <li><b>Originals stay originals.</b> One-command backup, and a zip export in an open layout.</li>
           <li><b>Agents can’t purge.</b> Trash and restore, yes. Deleting for good takes a signed-in person.</li>
         </ul>
-        <p class="fit">Made for a household or a few people sharing one archive: everyone sees everything, there are no per-user permissions and no workflow rules. It is a drawer, not an&nbsp;office.</p>
+        <p class="fit">Made for a household or a few people sharing one archive: everyone sees everything, there are no per-user permissions and no workflow rules. It is a drawer, not an&nbsp;office. <a href="/compare/paperless-ngx/">How it compares to Paperless-ngx, Papra and Readur</a></p>
       </div>
     </section>
 
@@ -246,6 +284,9 @@ docker compose logs paperjam</code>
     <span class="wordmark wordmark-small">paperjam</span>
     <p>Clears paper jams. Does not fix printers.</p>
     <nav aria-label="Project links">
+      <a href="/compare/paperless-ngx/">Compare</a>
+      <a href="/mcp/">MCP</a>
+      <a href="/validators/">Validators</a>
       <a href="https://github.com/ilodezis/paperjam" rel="noopener">GitHub</a>
       <a href="https://github.com/ilodezis/paperjam/tree/main/docs" rel="noopener">Docs</a>
       <a href="https://glama.ai/mcp/servers/ilodezis/paperjam" rel="noopener">Glama</a>

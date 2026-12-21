@@ -1,0 +1,34 @@
+WEBVTT
+
+00:00.000 --> 00:04.800
+Passports, leases, policies. One archive, on your own server.
+
+00:04.800 --> 00:08.400
+Add them from anywhere: PDFs, scans and phone photos — via the web app, an iPhone Shortcut, a watched folder, or your agent over MCP.
+
+00:08.400 --> 00:13.200
+Read on your machine. Every passport machine-readable zone check digit verified: number, birth date, expiry, whole line.
+
+00:13.200 --> 00:18.000
+Sorted into typed catalog cards with fields filled in. Type and fields by an optional LLM; the passport zone is read and checked locally.
+
+00:18.000 --> 00:22.800
+Search every word, every field. Query "john doe" returns three results, one flagged for attention.
+
+00:22.800 --> 00:26.400
+Expiry dates land in your calendar. A private feed, with a reminder 60 days ahead.
+
+00:26.400 --> 00:28.800
+Or just ask your agent: "How much notice do I give my landlord?"
+
+00:28.800 --> 00:32.400
+"3 months. In writing. The lease runs to 31 Mar 2027." — with the catalog card it came from.
+
+00:32.400 --> 00:34.800
+Without an LLM key, nothing leaves your machine. No telemetry. No update checks.
+
+00:34.800 --> 00:37.200
+43 MB one binary. 16 MB of RAM at idle.
+
+00:37.200 --> 00:41.400
+paperjam — your documents, on your own server. A self-hosted document archive with a built-in MCP server.

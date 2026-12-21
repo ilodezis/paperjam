@@ -161,7 +161,9 @@ h1, h2 {
   transition: color 0.2s;
 }
 .top nav a:hover,
+.top nav a[aria-current="page"],
 .gh:hover { color: var(--on-cabinet); }
+.top nav a[aria-current="page"] { text-decoration: underline; text-underline-offset: 0.35em; }
 
 .gh {
   display: inline-flex;
@@ -964,3 +966,146 @@ h1, h2 {
 }
 
 .wordmark img { width: 2rem; height: 2rem; display: block; }
+
+.binary a,
+.fit a {
+  font-weight: 700;
+  color: var(--ink);
+  margin-left: 0.25rem;
+}
+
+/* ---------- reference subpages ---------- */
+
+.sub-hero {
+  padding-block: clamp(2rem, 5vh, 3.5rem) clamp(2rem, 5vh, 3rem);
+  max-width: 48rem;
+}
+.crumb {
+  margin: 0 0 1rem;
+  font-size: 0.92rem;
+  color: var(--on-cabinet-soft);
+}
+.crumb a { font-weight: 700; color: var(--on-cabinet); text-decoration: none; }
+.crumb a:hover { text-decoration: underline; }
+.sub-hero h1 {
+  font-size: clamp(2.2rem, 4.4vw, 3.6rem);
+  color: var(--on-cabinet);
+}
+.sub-hero .lead { max-width: 44rem; }
+
+.sheet {
+  background: var(--stock);
+  color: var(--ink);
+  border-radius: var(--radius);
+  padding: clamp(1.5rem, 4vw, 3rem);
+  margin-bottom: clamp(2rem, 4vw, 3rem);
+  box-shadow: 0 24px 44px -26px rgb(10 25 18 / 0.75);
+}
+.sheet h2 {
+  font-size: clamp(1.45rem, 2.5vw, 2rem);
+  color: var(--ink);
+  margin: 2.2rem 0 0.85rem;
+}
+.sheet h2:first-child { margin-top: 0; }
+.sheet h3 {
+  font-family: var(--display);
+  font-stretch: 112%;
+  font-weight: 750;
+  font-size: 1.15rem;
+  margin: 1.6rem 0 0.5rem;
+  color: var(--ink);
+}
+.sheet p {
+  margin: 0 0 1rem;
+  max-width: 48rem;
+  color: var(--ink-soft);
+}
+.sheet p strong,
+.sheet p b,
+.sheet li strong,
+.sheet li b { color: var(--ink); }
+.sheet a { color: var(--cabinet-deep); font-weight: 700; }
+.sheet ul {
+  margin: 0 0 1.2rem;
+  padding-left: 1.25rem;
+  max-width: 48rem;
+  color: var(--ink-soft);
+}
+.sheet li { margin-bottom: 0.45rem; }
+.sheet code {
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 0.92em;
+  background: rgb(49 94 76 / 0.08);
+  color: var(--ink);
+  padding: 0.1em 0.35em;
+  border-radius: 3px;
+}
+.sheet pre {
+  margin: 0.8rem 0 1.3rem;
+  padding: 1rem 1.15rem;
+  background: var(--cabinet-deep);
+  color: var(--on-cabinet);
+  border-radius: var(--radius);
+  overflow-x: auto;
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+.sheet pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+}
+
+.table-wrap {
+  margin: 1.1rem 0 1.5rem;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.97rem;
+}
+.data-table th,
+.data-table td {
+  padding: 0.72rem 0.9rem 0.72rem 0;
+  border-bottom: var(--line) solid var(--rule);
+  vertical-align: top;
+  text-align: left;
+}
+.data-table thead th {
+  font-family: var(--display);
+  font-stretch: 112%;
+  font-weight: 800;
+  color: var(--ink);
+  border-bottom: 2px solid var(--rule-strong);
+  white-space: nowrap;
+}
+.data-table tbody th {
+  font-family: var(--display);
+  font-stretch: 92%;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.data-table td { color: var(--ink-soft); }
+.data-table tr:last-child th,
+.data-table tr:last-child td { border-bottom: 0; }
+.data-table .col-hl { color: var(--ink); font-weight: 600; }
+
+.sub-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.2rem 2rem;
+  padding: 1.6rem clamp(1.25rem, 4vw, 2.2rem);
+  margin-bottom: clamp(2.5rem, 5vw, 4rem);
+  background: var(--cabinet-deep);
+  border: var(--line) solid var(--cabinet-edge);
+  border-radius: var(--radius);
+}
+.sub-cta p { margin: 0; color: var(--on-cabinet-soft); max-width: 36rem; }
+.sub-cta strong { color: var(--on-cabinet); }
+
+.foot nav { flex-wrap: wrap; }
