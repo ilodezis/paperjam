@@ -139,7 +139,11 @@ pub async fn classification(
     .await?;
     let mut changed: Vec<&str> = Vec::new();
 
-    let date = answer.document_date.as_deref().and_then(normalize::date);
+    let date = answer
+        .document_date
+        .as_deref()
+        .and_then(normalize::date)
+        .map(|date| dates::resolve(date, &answer.document_date_printed, &dates::find(text)));
     if open(p.date_provenance)
         && let Some(date) = date
     {

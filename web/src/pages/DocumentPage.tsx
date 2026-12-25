@@ -975,7 +975,9 @@ export function DocumentPage() {
                 {document.attention.map((flag) => {
                   const fields = flaggedFields(flag);
                   const canReprocess = REPROCESS_FLAGS.has(flag);
-                  const canDismiss = DISMISSIBLE_FLAGS.has(flag) || (flag === "checksum_failed" && fields.length === 0);
+                  const canDismiss = DISMISSIBLE_FLAGS.has(flag) || (["checksum_failed", "ocr_llm_disagree"].includes(flag) && fields.length === 0);
+                  // The flag names no field: it is the document's own date that differs from the page.
+                  if (flag === "ocr_llm_disagree" && fields.length === 0) fields.push(t("document.date"));
                   return (
                     <li key={flag}>
                       {t(`document.attentionFlags.${flag}`, { defaultValue: t("document.attentionFlag", { flag }) })}

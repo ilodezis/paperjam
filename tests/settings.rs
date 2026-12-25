@@ -214,6 +214,7 @@ async fn llm_settings_encrypt_api_key_audit_keys_only_and_activate_live_enrichme
             "type_key": "other",
             "title": "Runtime Enriched Note",
             "document_date": "2026-05-01",
+            "document_date_printed": "",
             "organizations": [],
             "new_tags": [],
             "summary": "Enriched through hot-reloaded LLM client.",

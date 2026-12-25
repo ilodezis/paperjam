@@ -14,7 +14,7 @@ to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- A date the model got wrong while rewriting it as `YYYY-MM-DD` no longer passes silently. The model now also copies each date field as printed and the server converts it; a fact whose date or number the document does not print is dropped; and `ocr_llm_disagree` also covers date fields and PDFs with their own text layer, which were never checked before. Existing documents are corrected when they are reprocessed.
+- A date the model got wrong while rewriting it as `YYYY-MM-DD` no longer passes silently. The model now also copies the document date and each date field as printed and the server converts them; a fact whose date or number the document does not print is dropped; and `ocr_llm_disagree` also covers the document date, date fields and PDFs with their own text layer, which were never checked before. When only the document date is in doubt, dismissing the flag confirms it. Existing documents are corrected when they are reprocessed.
 
 ## [0.3.0] - 2026-11-24
 

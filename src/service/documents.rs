@@ -628,8 +628,8 @@ pub async fn update_document(
             checks::remove_flags(&mut tx, id, &[checks::MRZ_MISMATCH]).await?;
         }
     }
-    if !patch.fields.is_empty() || patch.type_id.is_some() {
-        // Flags tied to the type's validators or edited fields clear (or appear) at once.
+    if !patch.fields.is_empty() || patch.type_id.is_some() || patch.document_date.is_some() {
+        // Flags tied to the type's validators, edited fields or the date clear (or appear) at once.
         checks::recompute_in(&mut tx, id, &[]).await?;
     }
     if !patch.dismiss_attention.is_empty() {

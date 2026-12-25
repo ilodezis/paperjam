@@ -105,6 +105,12 @@ pub fn classification_schema(c: &ClassifyCandidates) -> Value {
         "document_date".to_string(),
         json!({"type": ["string", "null"]}),
     );
+    // The same date as copied from the page, for the code to read
+    // (`crate::dates`); empty when there is none.
+    properties.insert(
+        "document_date_printed".to_string(),
+        json!({"type": "string"}),
+    );
     let correspondent_id = if c.correspondent_ids.is_empty() {
         json!({"type": "null"})
     } else {
@@ -165,6 +171,9 @@ pub struct Classification {
     pub title: String,
     #[serde(default)]
     pub document_date: Option<String>,
+    /// The date copied as the document prints it.
+    #[serde(default)]
+    pub document_date_printed: String,
     #[serde(default)]
     pub organizations: Vec<OrganizationAnswer>,
     #[serde(default)]
@@ -356,7 +365,7 @@ mod tests {
             let mut base = json!({
                 "type_key": "passport",
                 "title": "t",
-                "document_date": null,
+                "document_date": null, "document_date_printed": "",
                 "organizations": [{"id": null, "new_name": "Acme", "role": "issued_by", "confident": true}],
                 "people": ["p1"],
                 "tags": ["warranty"],
@@ -432,7 +441,7 @@ mod tests {
         assert!(required.iter().all(|r| r != "people"));
         // With no correspondents the id can only be null.
         assert!(compiles(&schema).is_valid(&json!({
-            "title": "t", "document_date": null,
+            "title": "t", "document_date": null, "document_date_printed": "",
             "organizations": [{"id": null, "new_name": null, "role": "unspecified", "confident": false}],
             "summary": "s", "language": "en",
         })));
@@ -626,7 +635,7 @@ mod tests {
         assert!(required.iter().any(|r| r == "confident"));
         let validator = compiles(&schema);
         let without = json!({
-            "title": "t", "document_date": null,
+            "title": "t", "document_date": null, "document_date_printed": "",
             "organizations": [{"id": null, "new_name": "Acme", "role": "issued_by"}],
             "summary": "s", "language": "en",
         });
@@ -636,7 +645,7 @@ mod tests {
     #[test]
     fn a_missing_confidence_reads_as_sure_so_older_answers_still_parse() {
         let answer: Classification = serde_json::from_value(json!({
-            "title": "t", "document_date": null,
+            "title": "t", "document_date": null, "document_date_printed": "",
             "organizations": [{"id": null, "new_name": "Acme"}],
             "summary": "s", "language": "en",
         }))

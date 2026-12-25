@@ -10,6 +10,7 @@
 
 use std::collections::BTreeSet;
 
+use chrono::NaiveDate;
 use sqlx::SqliteConnection;
 
 use crate::dates::{self, PrintedDate};
@@ -81,7 +82,7 @@ pub async fn run_in(
     if has_bad_mrz(conn, id).await? || !failed_checksum_fields(conn, id).await?.is_empty() {
         flags.insert(CHECKSUM_FAILED);
     }
-    if !fields_disagreeing_with_ocr(conn, id).await?.is_empty() {
+    if !disagreements(conn, id).await?.is_empty() {
         flags.insert(OCR_LLM_DISAGREE);
     }
     Ok(ORDER
@@ -210,6 +211,17 @@ pub async fn dismiss_in(
                 .execute(&mut *conn)
                 .await?;
             }
+            // Only the document's own date is left to confirm: it is kept as
+            // the reader's. A field is confirmed by saving it.
+            OCR_LLM_DISAGREE if disagreements(conn, id).await?.fields.is_empty() => {
+                sqlx::query(
+                    "UPDATE documents SET date_provenance = 'manual' \
+                     WHERE id = ? AND date_provenance = 'llm'",
+                )
+                .bind(id)
+                .execute(&mut *conn)
+                .await?;
+            }
             _ => {}
         }
     }
@@ -307,8 +319,9 @@ async fn collect_field_issues(
     }
     if check_ocr {
         issues.extend(
-            fields_disagreeing_with_ocr(conn, id)
+            disagreements(conn, id)
                 .await?
+                .fields
                 .into_iter()
                 .map(|key| (key, OCR_LLM_DISAGREE)),
         );
@@ -392,6 +405,34 @@ impl PageText {
     }
 }
 
+/// Whether the document prints `date` nowhere, but a page accepted by
+/// `on_page` prints it with one part different.
+fn date_disagrees(
+    date: NaiveDate,
+    pages: &[PageText],
+    on_page: impl Fn(&PageText) -> bool,
+) -> bool {
+    !pages.iter().any(|p| dates::is_printed(date, &p.dates))
+        && pages
+            .iter()
+            .any(|p| p.exact && on_page(p) && dates::is_near_miss(date, &p.dates))
+}
+
+/// What the text of the document contradicts.
+#[derive(Default)]
+struct Disagreements {
+    /// Keys of the typed fields.
+    fields: Vec<String>,
+    /// The document's own date.
+    document_date: bool,
+}
+
+impl Disagreements {
+    fn is_empty(&self) -> bool {
+        self.fields.is_empty() && !self.document_date
+    }
+}
+
 /// Values the LLM extracted that the text of the page contradicts.
 ///
 /// Digits of money and identifiers must appear (ignoring spaces and
@@ -405,10 +446,7 @@ impl PageText {
 /// nothing like was not read there at all (a decorative certificate, a poor
 /// scan whose OCR is noise, a date written out in words) and cannot be
 /// checked.
-async fn fields_disagreeing_with_ocr(
-    conn: &mut SqliteConnection,
-    id: DocumentId,
-) -> Result<Vec<String>> {
+async fn disagreements(conn: &mut SqliteConnection, id: DocumentId) -> Result<Disagreements> {
     let values: Vec<(String, String, Option<i64>)> = sqlx::query_as(
         "SELECT field_key, value, page FROM field_values \
          WHERE document_id = ? AND provenance = ? ORDER BY field_key",
@@ -417,8 +455,16 @@ async fn fields_disagreeing_with_ocr(
     .bind(Provenance::Llm)
     .fetch_all(&mut *conn)
     .await?;
-    if values.is_empty() {
-        return Ok(Vec::new());
+    let document_date: Option<String> = sqlx::query_scalar(
+        "SELECT document_date FROM documents \
+         WHERE id = ? AND date_provenance = 'llm' AND document_date IS NOT NULL",
+    )
+    .bind(id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let document_date: Option<NaiveDate> = document_date.and_then(|d| d.parse().ok());
+    if values.is_empty() && document_date.is_none() {
+        return Ok(Disagreements::default());
     }
     let layers: Vec<(i64, String, String, Option<f64>)> = sqlx::query_as(
         "SELECT page, source, text, quality_score FROM text_layers WHERE document_id = ?",
@@ -430,22 +476,17 @@ async fn fields_disagreeing_with_ocr(
         .iter()
         .map(|(page, source, text, quality)| PageText::new(*page, source, text, *quality))
         .collect();
-    let mut disagreeing = Vec::new();
+    let mut fields = Vec::new();
     for (key, value, page) in values {
         let Ok(value) = serde_json::from_str::<FieldValue>(&value) else {
             continue;
         };
-        let on_page = || {
-            pages
-                .iter()
-                .filter(|p| page.is_none_or(|wanted| wanted == p.page))
-        };
+        let on_page = |p: &PageText| page.is_none_or(|wanted| wanted == p.page);
         let disagrees = if let FieldValue::Date(date) = value {
-            !pages.iter().any(|p| dates::is_printed(date, &p.dates))
-                && on_page().any(|p| p.exact && dates::is_near_miss(date, &p.dates))
+            date_disagrees(date, &pages, on_page)
         } else {
             let forms = digit_forms(&value);
-            let read = || on_page().filter(|p| p.independent);
+            let read = || pages.iter().filter(|p| p.independent && on_page(p));
             let found = read().any(|p| forms.iter().any(|form| p.digits.contains(form.as_str())));
             !found
                 && read()
@@ -453,10 +494,13 @@ async fn fields_disagreeing_with_ocr(
                     .any(|run| forms.iter().any(|form| near_miss(form, run)))
         };
         if disagrees {
-            disagreeing.push(key);
+            fields.push(key);
         }
     }
-    Ok(disagreeing)
+    Ok(Disagreements {
+        fields,
+        document_date: document_date.is_some_and(|date| date_disagrees(date, &pages, |_| true)),
+    })
 }
 
 fn digits(s: &str) -> String {
@@ -654,6 +698,52 @@ mod tests {
         assert!(!near_miss("512346", "512346"));
         assert!(!near_miss("345678", "09000000008800000055"));
         assert!(!near_miss("60000", "62026"));
+    }
+
+    #[tokio::test]
+    async fn the_documents_own_date_is_checked_and_can_be_confirmed() {
+        let (_dir, app) = test_app().await;
+        let id = insert_document(&app).await;
+        add_embedded(&app, id, "Din / From 23.12.2026 17:24", 1.0).await;
+        let set_date = |date: &'static str| {
+            sqlx::query(
+                "UPDATE documents SET document_date = ?, date_provenance = 'llm' WHERE id = ?",
+            )
+            .bind(date)
+            .bind(id)
+            .execute(&app.db.write)
+        };
+        set_date("2026-12-23").await.unwrap();
+        assert!(run(&app, id).await.unwrap().is_empty());
+        set_date("2023-12-23").await.unwrap();
+
+        let mut conn = app.db.write.acquire().await.unwrap();
+        recompute_in(&mut conn, id, &[]).await.unwrap();
+        assert_eq!(
+            run_in(&mut conn, id, &[]).await.unwrap(),
+            vec![OCR_LLM_DISAGREE]
+        );
+        assert!(field_issues(&mut conn, id).await.unwrap().is_empty());
+
+        let cleared = dismiss_in(&mut conn, id, &[OCR_LLM_DISAGREE.to_string()])
+            .await
+            .unwrap();
+        assert_eq!(cleared, vec![OCR_LLM_DISAGREE]);
+        assert!(run_in(&mut conn, id, &[]).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_field_that_disagrees_is_not_confirmed_by_dismissing() {
+        let (_dir, app) = test_app().await;
+        let id = insert_document(&app).await;
+        add_value(&app, id, "total", TOTAL, "llm", 1).await;
+        add_embedded(&app, id, "Итого к оплате 1 800,00 EUR", 1.0).await;
+        let mut conn = app.db.write.acquire().await.unwrap();
+        recompute_in(&mut conn, id, &[]).await.unwrap();
+        let cleared = dismiss_in(&mut conn, id, &[OCR_LLM_DISAGREE.to_string()])
+            .await
+            .unwrap();
+        assert!(cleared.is_empty());
     }
 
     async fn add_embedded(app: &App, id: DocumentId, text: &str, quality: f64) {

@@ -150,6 +150,7 @@ fn classify_json(extra: Value) -> Value {
         "type_key": "contract",
         "title": "Contract — Lease agreement",
         "document_date": "2024-03-01",
+        "document_date_printed": "",
         "organizations": [{"id": null, "new_name": "Пример-Инвест", "role": "issued_by", "confident": true}],
         "new_tags": [],
         "summary": "A lease of a flat.",
@@ -2021,6 +2022,34 @@ async fn the_document_date_is_read_in_the_common_day_first_form_too() {
     let id = upload_fixture(&r.app, "contract_ru_digital.pdf", false).await;
     let doc = classify_only(&r, json!({"document_date": "11.07.2024"}), id).await;
     assert_eq!(doc.document_date.unwrap().to_string(), "2024-07-11");
+}
+
+/// The contract prints "15 января 2026 г."
+#[tokio::test]
+async fn a_garbled_document_date_is_read_from_the_page_or_flagged() {
+    let r = rig(&[]).await;
+    let id = upload_fixture(&r.app, "contract_ru_digital.pdf", false).await;
+    let doc = classify_only(
+        &r,
+        json!({"document_date": "2015-01-15", "document_date_printed": "15 января 2026 г."}),
+        id,
+    )
+    .await;
+    assert_eq!(doc.document_date.unwrap().to_string(), "2026-01-15");
+    assert!(doc.attention.is_empty(), "{:?}", doc.attention);
+
+    // Without the copy the slip stays, and the document says so until the
+    // reader sets the date.
+    let r = rig(&[]).await;
+    let id = upload_fixture(&r.app, "contract_ru_digital.pdf", false).await;
+    let doc = classify_only(&r, json!({"document_date": "2015-01-15"}), id).await;
+    assert_eq!(doc.document_date.unwrap().to_string(), "2015-01-15");
+    assert_eq!(doc.attention, ["ocr_llm_disagree"]);
+    let patch = serde_json::from_value(json!({"document_date": "2026-01-15"})).unwrap();
+    let doc = documents::update_document(&r.app.ctx(Actor::cli()), id, patch)
+        .await
+        .unwrap();
+    assert!(doc.attention.is_empty(), "{:?}", doc.attention);
 }
 
 // --- grounding the model's answers in the document ------------------------------------

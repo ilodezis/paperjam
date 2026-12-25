@@ -557,6 +557,17 @@ describe("DocumentPage fields", () => {
     }));
   });
 
+  it("points at the document date when the flag names no field, and lets the reader confirm it", async () => {
+    const base = await api.document("doc-rental");
+    server.use(http.get("/api/v1/documents/doc-rental", () => HttpResponse.json({ ...base, attention: ["ocr_llm_disagree"] })));
+    const patch = vi.spyOn(api, "patchDocument");
+    await render("doc-rental", () => expect(container?.textContent).toContain("Check: Document date."));
+
+    const dismiss = container!.querySelector<HTMLButtonElement>(".attention-section .attention-action")!;
+    await click(dismiss);
+    await eventually(() => expect(patch).toHaveBeenCalledWith("doc-rental", { dismiss_attention: ["ocr_llm_disagree"] }));
+  });
+
   it("saves a typed value when focus leaves the field, with no save button", async () => {
     const patch = vi.spyOn(api, "patchDocument");
     await render("doc-rental", () => expect(byLabel("Monthly amount")).not.toBeNull());

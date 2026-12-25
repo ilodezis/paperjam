@@ -105,7 +105,7 @@ A document is flagged when an automatic check fails, not when a person would lik
 | Flag | Kind | Raised when |
 |---|---|---|
 | `checksum_failed` | derived | An identifier with a known checksum fails it, or a scanned MRZ failed its check digits. Values you typed yourself are never checked. |
-| `ocr_llm_disagree` | derived | The page prints a near miss of a value the model gave: a money or identifier value a few digits off from the Tesseract text or the PDF's own text, or a date with one part (day, month or year) wrong. A value the page prints nothing like cannot be checked. |
+| `ocr_llm_disagree` | derived | The page prints a near miss of a value the model gave: a money or identifier value a few digits off from the Tesseract text or the PDF's own text, or a date (a date field or the document date) with one part (day, month or year) wrong. A flag that names no field is about the document date, and dismissing it confirms that date. A value the page prints nothing like cannot be checked. |
 | `mrz_mismatch` | carried | The model disagreed with a value read from a valid MRZ. The MRZ value stays. |
 | `llm_failed` | carried | An LLM step failed. |
 | `llm_budget` | carried | The monthly budget ran out before an LLM step. |
