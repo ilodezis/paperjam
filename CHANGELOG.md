@@ -10,6 +10,11 @@ to [Semantic Versioning](https://semver.org/).
 
 - Administrators now invite people with a one-time link or QR code in **Settings → Users**. Invitations expire after 24 hours and can be revoked or replaced. Each person chooses their own credentials and can set up a passkey immediately.
 - The web API replaces `POST /users` with `POST /invitations` and `POST /auth/join`. First-run setup and the server CLI are unchanged.
+- Facts keep dates and numbers the way the document prints them (`23.12.2026`, not `2026-12-23`). Turning such a fact into a date field converts it.
+
+### Fixed
+
+- A date the model got wrong while rewriting it as `YYYY-MM-DD` no longer passes silently. The model now also copies each date field as printed and the server converts it; a fact whose date or number the document does not print is dropped; and `ocr_llm_disagree` also covers date fields and PDFs with their own text layer, which were never checked before. Existing documents are corrected when they are reprocessed.
 
 ## [0.3.0] - 2026-11-24
 

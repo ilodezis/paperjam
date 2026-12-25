@@ -592,29 +592,48 @@ const GROUNDED_DIGITS: usize = 4;
 /// "1 250" in the document back "1250" in the summary, and "1,250.00" in the
 /// summary is backed by a printed "1250". The cents are not compared.
 pub fn grounded_summary(summary: &str, source: &str) -> String {
-    let squeezed: String = source.chars().filter(|c| !c.is_whitespace()).collect();
-    let wholes: HashSet<String> = numbers(source)
-        .iter()
-        .filter_map(|(groups, seps)| whole_part(groups, seps))
-        .collect();
-    let printed_digits = |digits: &str| squeezed.contains(digits) || wholes.contains(digits);
-    let printed = |sentence: &str| {
-        numbers(sentence)
-            .iter()
-            .all(|(groups, seps)| match whole_part(groups, seps) {
-                Some(whole) => whole.len() < GROUNDED_DIGITS || printed_digits(&whole),
-                None => groups
-                    .iter()
-                    .all(|g| g.len() < GROUNDED_DIGITS || printed_digits(g)),
-            })
-    };
+    let printed = PrintedNumbers::of(source);
     sentences(summary)
         .into_iter()
-        .filter(|s| printed(s))
+        .filter(|s| printed.back(s))
         .collect::<Vec<_>>()
         .join(" ")
         .trim()
         .to_string()
+}
+
+/// The numbers a document prints, to check the model's text against.
+pub struct PrintedNumbers {
+    squeezed: String,
+    wholes: HashSet<String>,
+}
+
+impl PrintedNumbers {
+    pub fn of(source: &str) -> Self {
+        Self {
+            squeezed: source.chars().filter(|c| !c.is_whitespace()).collect(),
+            wholes: numbers(source)
+                .iter()
+                .filter_map(|(groups, seps)| whole_part(groups, seps))
+                .collect(),
+        }
+    }
+
+    /// Whether the document prints every number of `text` that is long enough
+    /// to check ([`GROUNDED_DIGITS`]).
+    pub fn back(&self, text: &str) -> bool {
+        let printed = |digits: &str| {
+            digits.len() < GROUNDED_DIGITS
+                || self.squeezed.contains(digits)
+                || self.wholes.contains(digits)
+        };
+        numbers(text)
+            .iter()
+            .all(|(groups, seps)| match whole_part(groups, seps) {
+                Some(whole) => printed(&whole),
+                None => groups.iter().all(|g| printed(g)),
+            })
+    }
 }
 
 /// What may sit between the digit groups of one written number: thousands

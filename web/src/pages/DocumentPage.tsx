@@ -9,7 +9,7 @@ import { ShareSheet } from "../components/ShareSheet";
 import { SelectDropdown } from "../components/controls/SelectDropdown";
 import { toast } from "../components/controls/toast";
 import { fieldFromInput, hasPageImages, toggleId } from "../document";
-import { dueState, formatFileSize, formatIsoDate } from "../format";
+import { dueState, formatFileSize, formatIsoDate, isoFromPrinted } from "../format";
 import { prefersReducedMotion } from "../lib/motion";
 import { documentEventsQuery, documentQuery, invalidateArchive, settingsSummaryQuery, taxonomyQuery } from "../queries";
 import { documentIdOf } from "../shell/nav";
@@ -774,7 +774,10 @@ export function DocumentPage() {
 
   function promoteFact(value: string, key: string) {
     const definition = fieldDefinitions.get(key);
-    if (definition) safeSave({ fields: { [key]: fieldFromInput(definition.kind, value) } });
+    if (!definition) return;
+    // A fact holds the date as printed; the field takes an ISO date.
+    const input = definition.kind === "date" ? isoFromPrinted(value) ?? value : value;
+    safeSave({ fields: { [key]: fieldFromInput(definition.kind, input) } });
   }
 
   return (
@@ -1017,7 +1020,7 @@ export function DocumentPage() {
                       <div key={`${fact.key}:${index}`}>
                         <dt className="fact-dt"><span className="fact-key-name">{factLabel(fact)}</span></dt>
                         <dd className="fact-dd">
-                          <span className="fact-value">{fact.value}</span>
+                          <span className="fact-value">{formatIsoDate(fact.value, language)}</span>
                           {fact.page && pageCount > 1 ? <PageReference page={fact.page} onOpen={() => openPage(fact.page ?? 1)} /> : null}
                           {currentType && currentType.fields.length > 0 && !isRawMrzFact(fact) ? (
                             <SelectDropdown

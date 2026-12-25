@@ -4,6 +4,7 @@ pub mod alloc;
 pub mod cli;
 pub mod config;
 pub mod crypto;
+pub mod dates;
 pub mod db;
 pub mod email;
 pub mod error;

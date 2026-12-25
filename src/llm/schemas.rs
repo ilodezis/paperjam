@@ -225,6 +225,11 @@ pub fn fields_schema(defs: &[FieldDef]) -> Value {
                 ("value".to_string(), value_schema(def.kind)),
                 ("page".to_string(), json!({"type": "integer"})),
             ]);
+            if def.kind == FieldKind::Date {
+                // The date as copied from the page, for the code to read:
+                // the model slips when it reorders the parts (`crate::dates`).
+                entry.insert("printed".to_string(), json!({"type": "string"}));
+            }
             if def.issuer {
                 // Whether the value is an organization or only a place decides
                 // whether it becomes a correspondent (`write::link_issuer`).
@@ -255,6 +260,9 @@ pub struct FieldsAnswer {
 pub struct FieldAnswer {
     pub value: Value,
     pub page: Option<i64>,
+    /// Asked for date fields only: the date copied as the document prints it.
+    #[serde(default)]
+    pub printed: String,
     /// Asked for issuer fields only: the value is the name of an organization
     /// or office (even one word, a company name), not just a place or a code.
     /// Absent reads as `false`.

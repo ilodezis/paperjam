@@ -12,7 +12,9 @@ use std::collections::BTreeSet;
 
 use sqlx::SqliteConnection;
 
+use crate::dates::{self, PrintedDate};
 use crate::error::Result;
+use crate::extract::quality;
 use crate::ids::DocumentId;
 use crate::model::document::Provenance;
 use crate::model::fields::{FieldDef, FieldValue};
@@ -361,20 +363,55 @@ async fn failed_checksum_fields(
     Ok(failed)
 }
 
-/// Digits of money and identifier values the LLM extracted must appear
-/// (ignoring spaces and separators) in the Tesseract text of the page they
-/// came from. Pages without a Tesseract layer cannot be checked.
+/// One stored text of a page, prepared for comparing the model's values.
+struct PageText {
+    page: i64,
+    /// Read off the page itself (Tesseract, or a PDF's own good text), so its
+    /// digits can contradict the model's.
+    independent: bool,
+    /// Dates one part off here mean the model slipped. Tesseract misreads too
+    /// many digits for that.
+    exact: bool,
+    digits: String,
+    runs: Vec<String>,
+    dates: Vec<PrintedDate>,
+}
+
+impl PageText {
+    fn new(page: i64, source: &str, text: &str, quality: Option<f64>) -> Self {
+        let good_embedded = source == "embedded"
+            && quality.is_some_and(|q| q >= f64::from(quality::GOOD_THRESHOLD));
+        Self {
+            page,
+            independent: source == "tesseract" || good_embedded,
+            exact: source == "llm" || good_embedded,
+            digits: digits(text),
+            runs: digit_runs(text),
+            dates: dates::find(text),
+        }
+    }
+}
+
+/// Values the LLM extracted that the text of the page contradicts.
 ///
-/// A value disagrees only when Tesseract printed a near miss of it: a number
-/// a few digits off, so the two readings of the same print differ. A value
-/// Tesseract printed nothing like was not read by it at all (a decorative
-/// certificate, a poor scan whose OCR is noise) and cannot be checked either.
+/// Digits of money and identifiers must appear (ignoring spaces and
+/// separators) in the text read off the page they came from: Tesseract's, or
+/// the PDF's own. A date must be printed somewhere in the document, in any
+/// form [`dates`] reads. The model gets dates as text and gives them back
+/// reordered, so its own transcription of a scan can contradict it there too.
+///
+/// A value disagrees only when the page prints a near miss of it: a number a
+/// few digits off, a date with one part wrong. A value the page prints
+/// nothing like was not read there at all (a decorative certificate, a poor
+/// scan whose OCR is noise, a date written out in words) and cannot be
+/// checked.
 async fn fields_disagreeing_with_ocr(
     conn: &mut SqliteConnection,
     id: DocumentId,
 ) -> Result<Vec<String>> {
     let values: Vec<(String, String, Option<i64>)> = sqlx::query_as(
-        "SELECT field_key, value, page FROM field_values WHERE document_id = ? AND provenance = ?          ORDER BY field_key",
+        "SELECT field_key, value, page FROM field_values \
+         WHERE document_id = ? AND provenance = ? ORDER BY field_key",
     )
     .bind(id)
     .bind(Provenance::Llm)
@@ -383,49 +420,39 @@ async fn fields_disagreeing_with_ocr(
     if values.is_empty() {
         return Ok(Vec::new());
     }
-    let layers: Vec<(i64, String)> = sqlx::query_as(
-        "SELECT page, text FROM text_layers WHERE document_id = ? AND source = 'tesseract'",
+    let layers: Vec<(i64, String, String, Option<f64>)> = sqlx::query_as(
+        "SELECT page, source, text, quality_score FROM text_layers WHERE document_id = ?",
     )
     .bind(id)
     .fetch_all(conn)
     .await?;
-    if layers.is_empty() {
-        return Ok(Vec::new());
-    }
-    let precomputed: Vec<(i64, String, Vec<String>)> = layers
-        .into_iter()
-        .map(|(page, text)| {
-            let all = digits(&text);
-            let runs = digit_runs(&text);
-            (page, all, runs)
-        })
+    let pages: Vec<PageText> = layers
+        .iter()
+        .map(|(page, source, text, quality)| PageText::new(*page, source, text, *quality))
         .collect();
     let mut disagreeing = Vec::new();
     for (key, value, page) in values {
         let Ok(value) = serde_json::from_str::<FieldValue>(&value) else {
             continue;
         };
-        let forms = digit_forms(&value);
-        if forms.is_empty() {
-            continue;
-        }
-        let matching: Vec<_> = precomputed
-            .iter()
-            .filter(|(p, _, _)| page.is_none_or(|wanted| wanted == *p))
-            .collect();
-        if matching.is_empty() {
-            continue;
-        }
-        let found = matching
-            .iter()
-            .any(|(_, all, _)| forms.iter().any(|form| all.contains(form.as_str())));
-        let misread = || {
-            matching
+        let on_page = || {
+            pages
                 .iter()
-                .flat_map(|(_, _, runs)| runs.iter())
-                .any(|run| forms.iter().any(|form| near_miss(form, run)))
+                .filter(|p| page.is_none_or(|wanted| wanted == p.page))
         };
-        if !found && misread() {
+        let disagrees = if let FieldValue::Date(date) = value {
+            !pages.iter().any(|p| dates::is_printed(date, &p.dates))
+                && on_page().any(|p| p.exact && dates::is_near_miss(date, &p.dates))
+        } else {
+            let forms = digit_forms(&value);
+            let read = || on_page().filter(|p| p.independent);
+            let found = read().any(|p| forms.iter().any(|form| p.digits.contains(form.as_str())));
+            !found
+                && read()
+                    .flat_map(|p| p.runs.iter())
+                    .any(|run| forms.iter().any(|form| near_miss(form, run)))
+        };
+        if disagrees {
             disagreeing.push(key);
         }
     }
@@ -627,6 +654,59 @@ mod tests {
         assert!(!near_miss("512346", "512346"));
         assert!(!near_miss("345678", "09000000008800000055"));
         assert!(!near_miss("60000", "62026"));
+    }
+
+    async fn add_embedded(app: &App, id: DocumentId, text: &str, quality: f64) {
+        add_layer(app, id, 1, "embedded", text).await;
+        sqlx::query("UPDATE text_layers SET quality_score = ? WHERE document_id = ?")
+            .bind(quality)
+            .bind(id)
+            .execute(&app.db.write)
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn the_text_of_a_digital_pdf_contradicts_a_wrong_number() {
+        let (_dir, app) = test_app().await;
+        let id = insert_document(&app).await;
+        add_value(&app, id, "total", TOTAL, "llm", 1).await;
+        add_embedded(&app, id, "Итого к оплате 1 800,00 EUR", 1.0).await;
+        assert_eq!(run(&app, id).await.unwrap(), vec![OCR_LLM_DISAGREE]);
+
+        // A poor text layer (an old scanner's OCR) proves nothing.
+        let poor = insert_document(&app).await;
+        add_value(&app, poor, "total", TOTAL, "llm", 1).await;
+        add_embedded(&app, poor, "Итого к оплате 1 800,00 EUR", 0.0).await;
+        assert!(run(&app, poor).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_date_the_document_prints_differently_disagrees() {
+        const SLIP: &str = r#"{"kind":"date","value":"2023-12-23"}"#;
+        let (_dir, app) = test_app().await;
+        let id = insert_document(&app).await;
+        add_value(&app, id, "issue_date", SLIP, "llm", 1).await;
+        add_embedded(&app, id, "Din / From 23.12.2026 17:24", 1.0).await;
+        assert_eq!(run(&app, id).await.unwrap(), vec![OCR_LLM_DISAGREE]);
+
+        // Printed on another page than the one the model named.
+        add_layer(&app, id, 2, "embedded", "Issued 23 December 2023").await;
+        assert!(run(&app, id).await.unwrap().is_empty());
+
+        // The transcription is what the model read the date from.
+        let scan = insert_document(&app).await;
+        add_value(&app, scan, "issue_date", SLIP, "llm", 1).await;
+        add_layer(&app, scan, 1, "llm", "Выдан 23 декабря 2026 г.").await;
+        assert_eq!(run(&app, scan).await.unwrap(), vec![OCR_LLM_DISAGREE]);
+
+        // Tesseract alone misreads dates too often to accuse the model, and a
+        // date like no other on the page may be written out in words.
+        let noisy = insert_document(&app).await;
+        add_value(&app, noisy, "issue_date", SLIP, "llm", 1).await;
+        add_layer(&app, noisy, 1, "tesseract", "Выдан 23.12.2028").await;
+        add_layer(&app, noisy, 1, "llm", "Договор от 01.02.2020").await;
+        assert!(run(&app, noisy).await.unwrap().is_empty());
     }
 
     #[tokio::test]

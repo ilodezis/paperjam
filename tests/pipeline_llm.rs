@@ -198,6 +198,10 @@ async fn fields_json_naming(
             json!({"value": empty, "page": 0}),
             |(_, v)| json!({"value": v, "page": 1}),
         );
+        if def["kind"] == json!("date") {
+            // The copy of the date as printed; a test that needs one sets it.
+            value["printed"] = json!("");
+        }
         if def["issuer"] == json!(true) {
             value["names_organization"] = json!(organizations.contains(&key.as_str()));
         }
@@ -2221,6 +2225,59 @@ async fn the_document_number_does_not_become_the_personal_number() {
     );
 }
 
+/// The contract prints "15 января 2026 г." The model gets the year wrong while
+/// rewriting the date as `YYYY-MM-DD`.
+#[tokio::test]
+async fn a_date_the_model_garbles_is_read_from_the_page_or_not_kept() {
+    let r = rig(&[]).await;
+    r.mock.route("classification", classify_reply(json!({})));
+    let slip = json!("2015-01-15");
+    let mut reply = fields_json(
+        &r.app,
+        "contract",
+        &[("signed_date", slip.clone()), ("start_date", slip.clone())],
+    )
+    .await;
+    // One date comes with its printed copy, the other without.
+    reply["fields"]["signed_date"]["printed"] = json!("15 января 2026 г.");
+    let fact =
+        |key: &str, value: &str| json!({"key": key, "label": key, "value": value, "page": 1});
+    reply["facts"] = json!([
+        fact("garbled_date", "2015-01-15 17:24"),
+        fact("reordered_date", "2026-01-15"),
+        fact("copied_date", "15 января 2026 г."),
+        fact("made_up_number", "77:01:9999999"),
+        fact("copied_number", "77:01:0001001:1024"),
+    ]);
+    r.mock.route("field_extraction", MockReply::ok(&reply));
+    let id = upload_fixture(&r.app, "contract_ru_digital.pdf", false).await;
+
+    process_all(&r.app, id).await;
+
+    let doc = view(&r.app, id).await;
+    let date = |s: &str| FieldValue::Date(s.parse().unwrap());
+    assert_eq!(
+        field(&doc, "signed_date").unwrap().value,
+        date("2026-01-15")
+    );
+    // Without the copy the slip stays, and the document says so.
+    assert_eq!(field(&doc, "start_date").unwrap().value, date("2015-01-15"));
+    assert_eq!(doc.attention, ["ocr_llm_disagree"]);
+    let facts: Vec<_> = doc
+        .facts
+        .iter()
+        .map(|f| (f.key.as_str(), f.value.as_str()))
+        .collect();
+    assert_eq!(
+        facts,
+        [
+            ("reordered_date", "15 января 2026"),
+            ("copied_date", "15 января 2026 г."),
+            ("copied_number", "77:01:0001001:1024"),
+        ]
+    );
+}
+
 #[tokio::test]
 async fn facts_get_a_stable_key_and_a_label_for_people() {
     let r = rig(&[]).await;
@@ -2229,7 +2286,7 @@ async fn facts_get_a_stable_key_and_a_label_for_people() {
     reply["facts"] = json!([{
         "key": "registration_removed_2024",
         "label": "Снят с регистрационного учёта",
-        "value": "23.07.2024",
+        "value": "15 января 2026 г.",
         "page": 1,
     }]);
     r.mock.route("field_extraction", MockReply::ok(&reply));

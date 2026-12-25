@@ -1,8 +1,40 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { dueState, EXPIRING_DAYS, formatFileSize, formatIsoDate } from "./format";
+import { dueState, EXPIRING_DAYS, formatFileSize, formatIsoDate, isoFromPrinted } from "./format";
 import en from "./locales/en.json";
 import ru from "./locales/ru.json";
+
+describe("isoFromPrinted", () => {
+  it("reads a date the way documents print it", () => {
+    for (const printed of [
+      "23.12.2026",
+      "23.12.2026 17:24",
+      "23/12/2026",
+      "12/23/2026",
+      "2026-12-23 17:24",
+      "23 декабря 2026 г.",
+      "23 дек. 2026",
+      "23 decembrie 2026",
+      "23. Dezember 2026",
+      "23 de diciembre de 2026",
+      "23 Dec 2026",
+      "December 23, 2026",
+    ]) {
+      expect(isoFromPrinted(printed), printed).toBe("2026-12-23");
+    }
+  });
+
+  it("reads dots day first and refuses what can be read two ways", () => {
+    expect(isoFromPrinted("03.04.2026")).toBe("2026-04-03");
+    expect(isoFromPrinted("03/04/2026")).toBeNull();
+  });
+
+  it("returns null for what is not a date", () => {
+    for (const value of ["", "Valabil", "31.02.2026", "12 pages 2026", "+373 22 123 456"]) {
+      expect(isoFromPrinted(value), value).toBeNull();
+    }
+  });
+});
 
 describe("formatIsoDate", () => {
   it("formats an ISO date for Russian and English", () => {

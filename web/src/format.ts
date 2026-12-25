@@ -38,6 +38,56 @@ export function formatIsoDate(value: string, language: string): string {
   return dateFormatter(language).format(date);
 }
 
+/** Languages whose month names are read in a printed date. */
+const MONTH_LANGUAGES = ["en", "ru", "uk", "ro", "de", "fr", "es", "it", "pt", "pl"];
+let monthNames: Map<string, number> | undefined;
+
+/** Month names as dates print them ("декабря", "дек", "decembrie") to 1-12. */
+function months(): Map<string, number> {
+  if (monthNames) return monthNames;
+  monthNames = new Map();
+  for (const language of MONTH_LANGUAGES) {
+    for (const month of ["long", "short"] as const) {
+      const formatter = new Intl.DateTimeFormat(language, { day: "numeric", month, timeZone: "UTC" });
+      for (let index = 0; index < 12; index += 1) {
+        const name = formatter.formatToParts(new Date(Date.UTC(2026, index, 1))).find((part) => part.type === "month")?.value;
+        if (name) monthNames.set(name.toLowerCase().replace(/\.$/, ""), index + 1);
+      }
+    }
+  }
+  return monthNames;
+}
+
+/**
+ * The ISO date of a value that starts with a date as documents print it: "23.12.2026 17:24",
+ * "23 декабря 2026 г.", "December 23, 2026". `null` when there is none, or when day and month
+ * can be read either way ("03/04/2026").
+ */
+export function isoFromPrinted(value: string): string | null {
+  const text = value.trim();
+  let parts: [string, number, string] | null = null;
+  const iso = /^(\d{4})-(\d{2})-(\d{2})(?!\d)/.exec(text);
+  const numeric = /^(\d{1,2})([./-])(\d{1,2})\2(\d{4})(?!\d)/.exec(text);
+  const dayFirst = /^(\d{1,2})\.?\s+(?:de\s+)?(\p{L}+)\.?\s+(?:de\s+)?(\d{4})(?!\d)/u.exec(text);
+  const monthFirst = /^(\p{L}+)\.?\s+(\d{1,2}),?\s+(\d{4})(?!\d)/u.exec(text);
+  if (iso) {
+    parts = [iso[1], Number(iso[2]), iso[3]];
+  } else if (numeric) {
+    const [, first, separator, second, year] = numeric;
+    if (Number(second) > 12) parts = [year, Number(first), second];
+    else if (separator === "." || Number(first) > 12 || first === second) parts = [year, Number(second), first];
+  } else if (dayFirst) {
+    parts = [dayFirst[3], months().get(dayFirst[2].toLowerCase()) ?? 0, dayFirst[1]];
+  } else if (monthFirst) {
+    parts = [monthFirst[3], months().get(monthFirst[1].toLowerCase()) ?? 0, monthFirst[2]];
+  }
+  if (!parts) return null;
+  const [year, month, day] = [Number(parts[0]), parts[1], Number(parts[2])];
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+  return date.toISOString().slice(0, 10);
+}
+
 /** A file size for display: kilobytes below a megabyte, megabytes above, always with one decimal. */
 export function formatFileSize(bytes: number, language: string): string {
   const megabyte = 1024 * 1024;

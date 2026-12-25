@@ -11,6 +11,7 @@ use std::str::FromStr;
 use serde_json::json;
 use sqlx::SqliteConnection;
 
+use crate::dates;
 use crate::error::{Result, ServiceError};
 use crate::ids::{CorrespondentId, DocumentId, PersonId, TagId};
 use crate::llm::normalize;
@@ -768,6 +769,8 @@ pub async fn fields(
         .execute(&mut *tx)
         .await?;
 
+    let printed_dates = dates::find(text);
+    let printed_numbers = normalize::PrintedNumbers::of(text);
     let now = time::now_ts();
     let mut stored: Vec<&str> = Vec::new();
     let mut mismatch: Vec<&str> = Vec::new();
@@ -776,9 +779,12 @@ pub async fn fields(
         let Some(entry) = answer.fields.get(&def.key) else {
             continue;
         };
-        let Some(value) = field_value(def, &entry.value) else {
+        let Some(mut value) = field_value(def, &entry.value) else {
             continue;
         };
+        if let FieldValue::Date(date) = &mut value {
+            *date = dates::resolve(*date, &entry.printed, &printed_dates);
+        }
         if def.key != NUMBER_FIELD
             && let (FieldValue::Identifier(other), Some(number)) = (&value, number.as_deref())
             && carries_number(other, number)
@@ -853,6 +859,14 @@ pub async fn fields(
         {
             continue;
         }
+        // A fact has no kind and no flag to raise, so one whose date or number
+        // the document does not print is not kept at all.
+        let Some(value) = dates::as_printed(&value, text, &printed_dates)
+            .filter(|value| printed_numbers.back(value))
+        else {
+            tracing::debug!(%key, "the document does not print the fact's date or number");
+            continue;
+        };
         sqlx::query(
             "INSERT INTO facts (document_id, key, value, provenance, page, label) VALUES (?, ?, ?, 'llm', ?, ?)",
         )
